@@ -13,6 +13,17 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
+## Unreleased
+
+- **Asteroid 134340 is Pluto** (docs/ENGINE.md, "Pluto has two ids"). Asked by
+  its SPK-ID 20134340, or through `lookup` by "134340", "1930 BM" or "Pluto",
+  Pluto was integrated from its catalog orbit while Pluto's own mass perturbed
+  it, and came out badly wrong with no error: 573 AU away at J2000 instead of
+  31, 463 instead of 36 in December 2026. It is now the planetary ephemeris's
+  body 9, bit for bit, on every surface (C++, C, Python, JSON, protocol v4),
+  also as the observer and for its orbit points. Body 9 itself was always
+  right, and no other catalog body is affected.
+
 ## 1.0.0 — 2026-11-26
 
 The library, the tools and `prometheiad` are 1.0.0, one version from now on.

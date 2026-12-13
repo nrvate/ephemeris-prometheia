@@ -31,6 +31,7 @@
 #include <prometheia/integrator.hpp>
 #include <prometheia/kepler.hpp>
 #include <prometheia/memo.hpp>
+#include <prometheia/registry.hpp>
 #include <prometheia/spk.hpp>
 
 #include "synthetic_spk.hpp"
@@ -330,6 +331,106 @@ TEST_CASE("engine_overlay_matches_independent_integration") {
             std::printf("  dt=%g: %.3g AU off\n", dt, d);
         CHECK(d < 1e-8);
     }
+}
+
+// Pluto is the one mass of the planetary ephemeris that the catalog carries
+// too. Asked by its SPK-ID it was integrated from on top of its own mass and
+// thrown off; it is the ephemeris's body 9, bit for bit, by every route.
+void check_pluto_is_body_9(Engine& e, const std::vector<double>& dates) {
+    const int sb = body::kPlutoAsteroid;
+    const auto same = [](const Result<CalcResult>& a, const Result<CalcResult>& b) {
+        REQUIRE_MESSAGE(a.ok(), a.error().message);
+        REQUIRE_MESSAGE(b.ok(), b.error().message);
+        for (int i = 0; i < 3; ++i)
+            CHECK(a.value().pos.xyz_au[i] == b.value().pos.xyz_au[i]);
+        CHECK(a.value().pos.lat_speed == b.value().pos.lat_speed);
+        CHECK(a.value().provenance.source == b.value().provenance.source);
+        CHECK(!a.value().sigma_arcsec.has_value());
+    };
+    Engine::ObjectRef by_spkid, by_naif;
+    by_spkid.id = sb;
+    by_naif.id = body::kPluto;
+    for (double jd : dates) {
+        INFO("JD ", jd);
+        same(e.calc(sb, jd), e.calc(body::kPluto, jd));
+        same(e.calc_orbit_point(sb, OrbitPoint::AscendingNode, OrbitElements::Osculating, jd),
+             e.calc_orbit_point(9, OrbitPoint::AscendingNode, OrbitElements::Osculating, jd));
+        same(e.calc_orbit_point(sb, OrbitPoint::Perihelion, OrbitElements::Mean, jd),
+             e.calc_orbit_point(9, OrbitPoint::Perihelion, OrbitElements::Mean, jd));
+
+        // As the observer, and not seen from itself under either id.
+        CalcOptions from_sb, from_9;
+        from_sb.center = from_9.center = Center::Body;
+        from_sb.center_body = sb;
+        from_9.center_body = body::kPluto;
+        same(e.calc(body::kEarth, jd, from_sb), e.calc(body::kEarth, jd, from_9));
+        CHECK(!e.calc(sb, jd, from_9).ok());
+        CHECK(!e.calc(body::kPluto, jd, from_sb).ok());
+
+        auto a = e.phenomena(by_spkid, jd, {}), b = e.phenomena(by_naif, jd, {});
+        REQUIRE(a.ok());
+        REQUIRE(b.ok());
+        CHECK(a.value().diameter_arcsec == b.value().diameter_arcsec);
+        CHECK(a.value().phase_angle_deg == b.value().phase_angle_deg);
+        // The planets' magnitude models have none for Pluto; the record's H
+        // and G still give one, now at the right distance.
+        CHECK(std::isnan(b.value().magnitude));
+        CHECK(std::isfinite(a.value().magnitude));
+    }
+    CHECK(e.mean_motion_deg_day(sb).value() == e.mean_motion_deg_day(9).value());
+    CHECK(e.catalog_state_span(sb).error().code == ErrorCode::NotFound);
+    // The record and its names stay reachable.
+    CHECK(e.lookup("134340").value() == sb);
+    CHECK(e.lookup("Pluto").value() == sb);
+    CHECK(e.catalog_body(sb).ok());
+    registry::Registry r(e);
+    auto info = r.info("sb:134340");
+    REQUIRE(info.ok());
+    CHECK(info.value().id == "sb:134340");
+    CHECK(info.value().number == 134340);
+    CHECK(info.value().source == r.info("naif:9").value().source);
+    CHECK(info.value().period_days == r.info("naif:9").value().period_days);
+    for (const char* id : {"sb:134340", "sb:Pluto", "naif:20134340"})
+        same(e.calc_object(r.resolve(id).value(), dates.front()), e.calc(9, dates.front()));
+}
+
+// Pluto's SBDB elements (sbdb-20261102.epm), rounded.
+catalog::Record pluto_record() {
+    constexpr double kDeg = 3.14159265358979323846 / 180.0;
+    catalog::Record r;
+    r.spkid = uint64_t(body::kPlutoAsteroid);
+    r.body_class = catalog::BodyClass::Asteroid;
+    r.epoch_jtdb = 2457588.5;
+    r.a_au = 39.588629385;
+    r.e = 0.251837878;
+    r.inc_rad = 17.14771141 * kDeg;
+    r.node_rad = 110.29238405 * kDeg;
+    r.argp_rad = 113.70900152 * kDeg;
+    r.mean_anom_rad = 38.68366347 * kDeg;
+    r.h_mag = -0.55f;
+    r.g_slope = 0.15f;
+    r.flags = catalog::RecordFlags::kHg;
+    return r;
+}
+
+std::string write_pluto(const TempFile& tf) {
+    auto w = catalog::Writer::create(tf.path.string(), catalog::WriterOptions{});
+    REQUIRE(w.ok());
+    REQUIRE(w.value().add(pluto_record(), "134340", "Pluto").ok());
+    REQUIRE(w.value().finish(CborValue::make_map()).ok());
+    return tf.path.string();
+}
+
+TEST_CASE("engine_pluto_by_spkid_is_the_ephemeris_body") {
+    TempFile tf_kernel("pluto-k");
+    TempFile tf_cat("pluto-c");
+    std::vector<synth::LinearBody> bodies(std::begin(synth::kBodies), std::end(synth::kBodies));
+    bodies.push_back({body::kPluto, {1.4e9, -4.4e9, -1.8e9}, {5.3, 0.4, -1.5}});
+    synth::write_linear_spk(tf_kernel.path, bodies);
+    auto e = Engine::open(tf_kernel.path.string());
+    REQUIRE(e.ok());
+    REQUIRE(e.value().add_catalog(write_pluto(tf_cat)).ok());
+    check_pluto_is_body_9(e.value(), {kJ2000, kEpoch});
 }
 
 TEST_CASE("engine_overlay_speeds_and_consistency") {
@@ -1165,6 +1266,22 @@ TEST_CASE("de440_ceres_vs_swetest") {
     }
     std::printf("  Ceres vs swetest/DE440: apparent %.4f\", geometric J2000 %.4f\", dist %.2e AU\n",
                 worst_apparent, worst_geometric, worst_dist);
+}
+
+// Years from the element epoch (2016-07-19), where the runaway had grown to
+// hundreds of AU: at the epoch itself the two nearly agreed.
+TEST_CASE("de440_pluto_by_spkid_is_the_ephemeris_body") {
+    const std::string de = env_or("PROMETHEIA_DE440", std::string(PROMETHEIA_SOURCE_DIR) +
+                                                          "/ephe/linux_p1550p2650.440");
+    if (access(de.c_str(), F_OK) != 0) {
+        std::printf("  SKIP: %s not present\n", de.c_str());
+        return;
+    }
+    auto e = Engine::open(de);
+    REQUIRE(e.ok());
+    TempFile tf_cat("pluto-de");
+    REQUIRE(e.value().add_catalog(write_pluto(tf_cat)).ok());
+    check_pluto_is_body_9(e.value(), {2451544.5, 2457588.5, 2457953.5, 2461387.5, 2360000.5});
 }
 
 TEST_CASE("de440_ceres_osculating_orbit_points_match_elements") {

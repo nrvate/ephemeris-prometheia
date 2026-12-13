@@ -1021,6 +1021,7 @@ prometheia_status prometheia_context_open(const prometheia_dataset *dataset,
   Catalog bodies use their SPK-ID, which `prometheia_engine_lookup`
   resolves from a designation or proper name, and, from an EPM1 1.2
   catalog, from a numbered body's old provisional designation.
+  Pluto's SPK-ID 20134340 is body 9 (ENGINE.md, "Pluto has two ids").
 - **Time helpers**, all as in [TIME.md](TIME.md):
   - `prometheia_jd_from_ymdhms(y, m, d, h, min, s)` (proleptic Gregorian, in
     whatever continuous scale the caller means) and

@@ -71,6 +71,15 @@ constexpr int kSaturn = 6;
 constexpr int kUranus = 7;
 constexpr int kNeptune = 8;
 constexpr int kPluto = 9;
+constexpr int kPlutoAsteroid = 20134340; // Pluto's SBDB SPK-ID, minor planet 134340
+
+// The id the planetary ephemeris knows a body by. Pluto is the one mass of the
+// planetary ephemeris that the small-body catalog carries too. Its catalog
+// orbit is the system barycentre's (17 km from DE440's at the element epoch),
+// so integrating it would set it off on top of Pluto's own mass.
+constexpr int ephemeris_id(int id) {
+    return id == kPlutoAsteroid ? kPluto : id;
+}
 } // namespace body
 
 // Where the observer is.
@@ -429,7 +438,8 @@ public:
     };
     Result<BodyNames> names(int spkid) const;
 
-    // Position of `body` at a TT Julian date.
+    // Position of `body` at a TT Julian date. Pluto's SPK-ID 20134340 is body 9
+    // here and wherever a body is computed (body::ephemeris_id).
     Result<CalcResult> calc(int body, double jd_tt, const CalcOptions& opts = {});
 
     // Same, at a UT1 Julian date, converted with the Delta T model.

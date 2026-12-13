@@ -706,7 +706,7 @@ Json accuracy(const ResolvedObject& obj) {
     case ResolvedObject::Kind::Body:
         break;
     }
-    if (obj.naif_id >= 1000 || (obj.naif_id >= 2000000 && obj.naif_id < 3000000))
+    if (body::ephemeris_id(obj.naif_id) >= 1000)
         return {{"statement",
                  "integrated from JPL SBDB elements: against JPL Horizons 0.04\" rms within "
                  "10 years of the element epoch (0.005\" with JPL's asteroid perturbers) and "

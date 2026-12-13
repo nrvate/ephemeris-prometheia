@@ -71,7 +71,8 @@ magnitudes for The Astronomical Almanac*, Astronomy and Computing 25, 10–24
   ±0.04 mag (an estimate).
 - **No magnitude, with the reason named:**
   - a phase angle beyond a planet's formulas, or beyond 120° for the Moon;
-  - Pluto, which the paper does not cover;
+  - Pluto, which the paper does not cover (asked by its SPK-ID 20134340, the
+    catalog's H and G give one);
   - the Earth–Moon barycentre.
 
 **The Moon:** Krisciunas & Schaefer (1991), PASP 103, 1033, eq. 9, after

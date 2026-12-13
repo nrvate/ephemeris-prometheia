@@ -260,7 +260,7 @@ bool has_naif(eph::ObjKind kind) {
 // place in space (docs/ORBIT-POINTS.md), and is answered from there.
 bool is_the_observer(eph::ObjKind kind, const ResolvedObject& obj, const CalcOptions& opts) {
     return (kind == eph::kObjBody || kind == eph::kObjDesignation) && opts.center == Center::Body &&
-           opts.center_body == obj.naif_id;
+           body::ephemeris_id(opts.center_body) == body::ephemeris_id(obj.naif_id);
 }
 
 // ---- house points (kind 6, 3.5 "House points", docs/HOUSES.md) --------------

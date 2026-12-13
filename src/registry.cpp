@@ -563,7 +563,12 @@ struct Registry::Impl {
             set_rates(out, r.inc_rad > 1.5707963267948966 ? -n : n);
         }
         const std::vector<Engine::CatalogInfo> cats = engine.catalogs();
-        if (cb.catalog < cats.size())
+        if (const int planet = body::ephemeris_id(spkid); planet != spkid) {
+            // Pluto: the record names it, the planetary ephemeris answers.
+            out.source = ephemeris_source();
+            if (auto n = engine.mean_motion_deg_day(planet))
+                set_rates(out, n.value());
+        } else if (cb.catalog < cats.size())
             out.source = std::filesystem::path(cats[cb.catalog].path).filename().string();
         out.ref.kind = Engine::ObjectRef::Kind::Body;
         out.ref.id = spkid;

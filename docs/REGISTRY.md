@@ -105,7 +105,8 @@ its sidereal rate from its own model:
   - an osculating point: none.
 - **A planet's mean points:** the rate of the fit's angles at J2000.
 - **Catalog bodies:** Kepler with the Gaussian constant, the body massless.
-  Open orbits have none.
+  Open orbits have none. `sb:134340` is Pluto, which the planetary ephemeris
+  answers: its rate and `source` are `naif:9`'s.
 - **Hypotheticals:** the mean anomaly's rate (its polynomial's, or the Kepler
   motion when M is quoted at the epoch, [HYPOTHETICALS.md](HYPOTHETICALS.md))
   plus the secular rates of ω and Ω. Elements of date already count from the

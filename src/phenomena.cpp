@@ -321,7 +321,7 @@ Result<Engine::Phenomena> Engine::phenomena(const ObjectRef& object, double jd_t
     };
     switch (object.kind) {
     case ObjectRef::Kind::Body: {
-        out.diameter_arcsec = disc(phenomena::mean_radius_km(object.id));
+        out.diameter_arcsec = disc(phenomena::mean_radius_km(body::ephemeris_id(int(object.id))));
         phenomena::MagnitudeInputs in;
         in.r_au = is_sun ? 1.0 : r;
         in.d_au = d;

@@ -33,6 +33,15 @@ auto mars = engine.calc_ut(prometheia::body::kMars, jd_ut1, {    // any preset o
   (499…999) are answered by an ephemeris that has them and are otherwise
   `NotFound` — never substituted. Bodies the ephemeris does not know are
   looked up in the catalogs added with `add_catalog()` (below).
+- **Pluto has two ids,** 9 and its SBDB SPK-ID 20134340 (minor planet
+  134340), and both are the ephemeris's body 9 (`body::ephemeris_id`): as the
+  target, the observer or an orbit point's body. `lookup("134340")` still
+  returns 20134340, whose catalog record gives the names, H and G. The
+  catalog orbit is the system barycentre's, 17 km from DE440's at its epoch
+  (2016-07-19), and is never integrated: Pluto is itself a perturbing mass, so
+  the body would start on top of it and be thrown off (573 AU away at J2000,
+  through 1.0.0). No other record of the 1,581,053 in the 2026-11-02 catalog
+  is a planet, the Moon or an asteroid perturber under a second id.
 - **Time:** `calc` takes JD(TT); `calc_ut` takes JD(UT1) and converts with
   the engine's `DeltaTModel` (observed USNO ΔT, `time::ObservedDeltaT`,
   unless set; [TIME.md](TIME.md)). TDB for the

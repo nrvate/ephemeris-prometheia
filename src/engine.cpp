@@ -1895,6 +1895,7 @@ struct Engine::Impl {
     // not know is looked up in the catalog overlay (small bodies, by
     // SPK-ID). out is barycentric km, km/day either way.
     Result<void> body_barycentric(int id, double jd_tdb, double out[6], int* origin) {
+        id = body::ephemeris_id(id);
         auto r = source->barycentric(id, jd_tdb, out, scratch);
         if (r.ok()) {
             if (origin)
@@ -2590,6 +2591,7 @@ struct Engine::Impl {
     // cannot hold (computed_point_vector_at).
     Result<void> orbit_point(int id, OrbitPoint point, OrbitElements elements, double jd_tt,
                              double jd_tdb, const CalcOptions& o, double out[3], double dt = 0.0) {
+        id = body::ephemeris_id(id);
         if (id == body::kSun && elements != OrbitElements::Interpolated)
             return sun_orbit_point(point, elements, jd_tt, jd_tdb, o, out, dt);
         if (elements == OrbitElements::Mean)
@@ -3773,13 +3775,14 @@ Result<CalcResult> Engine::calc(int id, double jd_tt, const CalcOptions& o) {
         return make_error(ErrorCode::ArgumentError, "engine is not open");
     if (!std::isfinite(jd_tt))
         return make_error(ErrorCode::ArgumentError, "non-finite time");
+    id = body::ephemeris_id(id);
     if ((o.center == Center::Geocentric || o.center == Center::Topocentric) && id == body::kEarth)
         return make_error(ErrorCode::ArgumentError, "body is the observer (Earth)");
     if (o.center == Center::Heliocentric && id == body::kSun)
         return make_error(ErrorCode::ArgumentError, "body is the observer (Sun)");
     if (o.center == Center::Barycentric && id == body::kSolarSystemBary)
         return make_error(ErrorCode::ArgumentError, "body is the observer (barycentre)");
-    if (o.center == Center::Body && id == o.center_body)
+    if (o.center == Center::Body && id == body::ephemeris_id(o.center_body))
         return make_error(ErrorCode::ArgumentError, "body is the observer (center body)");
 
     CalcResult res;
@@ -4340,8 +4343,9 @@ Result<Engine::EventResult> Engine::rise_set_ut(const ObjectRef& object, Event e
     o.speed = false;
     o.sigma = false;
     auto position = [&](double jd) { return calc_object_ut(object, jd, o); };
-    const double radius =
-        object.kind == ObjectRef::Kind::Body ? phenomena::mean_radius_km(object.id) : 0.0;
+    const double radius = object.kind == ObjectRef::Kind::Body
+                              ? phenomena::mean_radius_km(body::ephemeris_id(int(object.id)))
+                              : 0.0;
     const double dip = frames::horizon_dip_deg(ro.dip_height_m);
     const double h0 =
         -dip -
@@ -4696,7 +4700,8 @@ Result<std::pair<double, double>> Engine::catalog_state_span(int spkid) {
     // A body the planetary files answer is never integrated (body_barycentric).
     const auto [slo, shi] = impl_->source->span();
     double probe[6];
-    auto direct = impl_->source->barycentric(spkid, 0.5 * (slo + shi), probe, impl_->scratch);
+    auto direct = impl_->source->barycentric(body::ephemeris_id(spkid), 0.5 * (slo + shi), probe,
+                                             impl_->scratch);
     if (direct.ok() || direct.error().code != ErrorCode::NotFound)
         return make_error(ErrorCode::NotFound, "body " + std::to_string(spkid) +
                                                    " is answered by the planetary ephemeris");
@@ -4773,6 +4778,7 @@ Result<void> Engine::for_each_catalog_name(
 Result<double> Engine::orbit_point_mean_motion_deg_day(int id, OrbitPoint point) const {
     if (!impl_)
         return make_error(ErrorCode::ArgumentError, "engine is not open");
+    id = body::ephemeris_id(id);
     const bool node = point == OrbitPoint::AscendingNode || point == OrbitPoint::DescendingNode;
     const auto unwrap = [](double d) { return d - kTwoPi * std::round(d / kTwoPi); };
     if (id == body::kMoon) {
@@ -4810,6 +4816,7 @@ Result<double> Engine::orbit_point_mean_motion_deg_day(int id, OrbitPoint point)
 Result<double> Engine::mean_motion_deg_day(int id) const {
     if (!impl_)
         return make_error(ErrorCode::ArgumentError, "engine is not open");
+    id = body::ephemeris_id(id);
     if (id == body::kMoon) {
         // The mean longitude L = F + Omega is counted from the mean equinox
         // of date; general precession (phi[8]) takes it back to a fixed one.
