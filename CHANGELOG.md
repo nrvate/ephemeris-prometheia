@@ -13,7 +13,11 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
-## Unreleased
+## 1.0.1 — 2026-12-13
+
+One fix. The C ABI (6), protocol v4 and the `.epm` format are unchanged. The
+dataset id moves (`…#20f7703e` for DE440 alone), as it does with every
+release, so a client that cached the wrong positions by it drops them.
 
 - **Asteroid 134340 is Pluto** (docs/ENGINE.md, "Pluto has two ids"). Asked by
   its SPK-ID 20134340, or through `lookup` by "134340", "1930 BM" or "Pluto",

@@ -19,6 +19,10 @@ appends within 1.x, and a layout or signature change is 2.0
 ([C_API.md](C_API.md), "ABI stability"). Nothing below changed with it but
 the version strings and the dataset id (`…#7d3c6f54` for DE440 alone).
 
+**1.0.1, 2026-12-13.** One fix: Pluto asked as asteroid 134340 (SPK-ID
+20134340) is the ephemeris's body 9 (ENGINE.md, "Pluto has two ids"). The
+dataset id is `…#20f7703e` for DE440 alone.
+
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
 sessions change; `ListAgents` names them. Astrolog's session hears about every
@@ -425,6 +429,10 @@ The full list, with its numbers, is CHANGELOG.md "0.7.0".
 
 ## Released
 
+- **v1.0.1**, published 2026-12-13
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.0.1): asteroid
+  134340 is answered as Pluto, from the ephemeris. No ABI, wire or format
+  change; the dataset id moves (`…#20f7703e`).
 - **v1.0.0**, published 2026-11-26
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.0.0),
   the first release tagged on `main`.

@@ -23,8 +23,9 @@ version and a plain statement of what is *not* in it:
 
 All six milestones complete, plus protocol version 4 (2026-09-17), the work
 of releases 0.2.0 to 0.7.3 (2026-09-18 to 2026-09-29) and, in 1.0.0
-(2026-11-26), what is summarised after the list. The last release is 1.0.0,
-the first with a stable C ABI: within 1.x the C interface is only appended to
+(2026-11-26), what is summarised after the list. The last release is 1.0.1
+(2026-12-13), a fix for Pluto asked as asteroid 134340. Since 1.0.0 the C ABI
+is stable: within 1.x the C interface is only appended to
 ([docs/C_API.md](docs/C_API.md), "ABI stability").
 
 - **EPM1 catalog container** — indexed, zstd-chunked, CRC-checked, no time

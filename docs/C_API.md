@@ -1035,7 +1035,7 @@ prometheia_status prometheia_context_open(const prometheia_dataset *dataset,
     NULL engine), so a caller holding a TT result can give its UT1 as the
     engine would;
   - `prometheia_tdb_minus_tt(jd_tt)`, in seconds at the geocentre.
-- **Library version.** `prometheia_version()` is a string ("1.0.0" as built
+- **Library version.** `prometheia_version()` is a string ("1.0.1" as built
   from this tree); `prometheia_abi_version()` is `PROMETHEIA_ABI_VERSION`.
 - **Sizes.** `PROMETHEIA_ERROR_MESSAGE_SIZE` is 256 and `PROMETHEIA_ID_SIZE`
   is 96 (the registry's id and token buffers). `PROMETHEIA_API` marks the
