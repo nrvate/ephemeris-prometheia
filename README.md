@@ -8,8 +8,8 @@ precomputing and storing positions (the Swiss-Ephemeris bake-then-read
 model, where file size grows with objects × time-span until 800,000+
 asteroids become tens of gigabytes across thousands of files), Prometheia
 stores **initial conditions** and integrates on demand. File size scales
-with the number of objects, period — the whole SBDB catalog (1,581,053
-bodies in `catalog-20261102`) is a 147 MB file with no time axis at all.
+with the number of objects, period — the whole SBDB catalog (1,603,301
+bodies in `catalog-20261217`) is a 149 MB file with no time axis at all.
 
 **License: GPL-2.0-or-later** (matching Astrolog, this project's host
 application). The ephemeris *data* it ingests is US-government public domain

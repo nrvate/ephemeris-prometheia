@@ -28,6 +28,8 @@ BASE = "https://github.com/nrvate/ephemeris-prometheia/releases/download/"
 
 # Newest first: (asset, release tag, bytes, pinned sha256).
 CATALOGS = [
+    ("sbdb-20261217.epm", "catalog-20261217", 148801576,
+     "c048837120616cea36fcc72fd3fb2100a1cf2a5af197351aaa173e59940be3ed"),
     ("sbdb-20261102.epm", "catalog-20261102", 147321486,
      "dfe74e5f88f1be4ef11d15d27dfe4ff2e0e3e2712dd98005704d434ae954a63b"),
     ("sbdb-20261027.epm", "catalog-20261027", 147254154,

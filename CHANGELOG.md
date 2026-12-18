@@ -13,6 +13,13 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
+## Unreleased
+
+- **The catalog is current to 2026-12-18** (`catalog-20261217`,
+  `sbdb-20261217.epm`, 1,603,301 records), a full SBDB pull: 22,248 new
+  bodies, 2,406 moved orbits and 57 name changes since `sbdb-20261102.epm`
+  (docs/INGESTION.md, "Freshness", tier 3). The `.epm` format is unchanged.
+
 ## 1.0.1 — 2026-12-13
 
 One fix. The C ABI (6), protocol v4 and the `.epm` format are unchanged. The

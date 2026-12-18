@@ -447,9 +447,30 @@ have a `soln_date`, and most new discoveries arrive with the MPC's, so
      the base also keeps its old provisional record in the base, under the
      old SPK-ID, until the next base.
 
-3. **Consolidated base (weekly/monthly):** the full 33-page pull as the
+3. **Consolidated base (weekly/monthly):** the full pull, one page per
+   50,000 bodies (34 since SBDB passed 1.6 million asteroids), as the
    authoritative base catalog; tiers 1–2 produce small overlay catalogs
    that stack on top by priority until the next base.
+
+   ```sh
+   sbdb_fetch.py --out-dir sbdb-raw-full-20261217 --delay 10
+   prometheia-convert sbdb-raw-full-20261217 -o sbdb-20261217.epm
+   ```
+
+   **Measured 2026-12-17** (maintainer's choice of a full pull, at
+   `--delay 10` for that run): 34 requests, no retries, 8 min 41 s
+   (01:55:39–02:04:20 UTC on 12-18), of which 192 s was the server's
+   answers and the rest the delays. 432.0 MB of JSON came over the wire
+   (the fetch log's byte counts) and 342 MiB of TSV went to disk: 1,600,967
+   asteroids and 4,097 comets. The converter took 9 s and skipped the same
+   1,763 comets as every base. `sbdb-20261217.epm`, EPM1 1.2: 1,603,301
+   records, 148,801,576 bytes (92.8 B/body), sha256 `c0488371…3ed`.
+   Against `sbdb-20261102.epm` (base + refresh): 22,248 bodies new, none
+   gone, 2,406 orbits moved, 57 names changed, and no numbering past
+   895,910, so this time a refresh would have left nothing stale. Of 11
+   bodies compared at 2026-12-18, 3 with unchanged orbits answered
+   identically and 8 with moved orbits shifted 0.000–0.640″. It is the
+   release `catalog-20261217`.
 
 **Nightly releases — the noted idea (not built).** The pipeline is
 headless and resumable, so a scheduled job on our own machine (the project

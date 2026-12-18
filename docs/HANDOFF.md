@@ -23,6 +23,13 @@ the version strings and the dataset id (`…#7d3c6f54` for DE440 alone).
 20134340) is the ephemeris's body 9 (ENGINE.md, "Pluto has two ids"). The
 dataset id is `…#20f7703e` for DE440 alone.
 
+**Catalog 2026-12-17.** A full SBDB pull (34 requests at `--delay 10`,
+8 min 41 s) gives `sbdb-20261217.epm`: 1,603,301 records, sha256
+`c0488371…3ed`, published as `catalog-20261217` (INGESTION.md,
+"Freshness", tier 3). It replaces `sbdb-20261102.epm` as the newest
+catalog, and the MCP config (user scope) serves it. The real-data tests
+still default to `sbdb-20261027.epm`.
+
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
 sessions change; `ListAgents` names them. Astrolog's session hears about every
@@ -429,6 +436,11 @@ The full list, with its numbers, is CHANGELOG.md "0.7.0".
 
 ## Released
 
+- **catalog-20261217**, published 2026-12-17
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261217).
+  `sbdb-20261217.epm` (EPM1 1.2, 1,603,301 records, sha256 `c0488371…3ed`):
+  a full pull, not a fold. 22,248 new bodies and 2,406 moved orbits since
+  `sbdb-20261102.epm`; no numbering past 895,910 and no body gone.
 - **v1.0.1**, published 2026-12-13
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.0.1): asteroid
   134340 is answered as Pluto, from the ephemeris. No ABI, wire or format
