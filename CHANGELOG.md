@@ -13,7 +13,7 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
-## 1.1.0 — unreleased
+## 1.1.0 — 2026-12-27
 
 Near-Earth asteroids and comets are integrated with the thrust JPL fits for
 them. The C ABI (6) and protocol v4 are unchanged. The `.epm` format is 1.3.
@@ -26,6 +26,9 @@ answers every name lookup, and every body stored in the same chunk as one with
 terms (Ceres among them), with a corruption error. No position is wrong, but
 move the library first.
 
+- **The catalog with the terms** is `sbdb-20261217-nongrav.epm`
+  (`catalog-20261217-nongrav`): the 2026-12-17 catalog with the 1,018 bodies'
+  records replaced, every other record identical.
 - **Non-gravitational terms** (docs/ENGINE.md, "Small bodies: the catalog
   overlay"; docs/VALIDATION.md, "Non-gravitational terms"). JPL's solutions for
   651 asteroids and 367 comets include one: the Yarkovsky drift, or outgassing.

@@ -27,19 +27,18 @@ dataset id is `…#20f7703e` for DE440 alone.
 8 min 41 s) gives `sbdb-20261217.epm`: 1,603,301 records, sha256
 `c0488371…3ed`, published as `catalog-20261217` (INGESTION.md,
 "Freshness", tier 3). It replaces `sbdb-20261102.epm` as the newest
-catalog, and the MCP config (user scope) serves it. The real-data tests
+catalog. The real-data tests
 still default to `sbdb-20261027.epm`.
 
-**1.1.0, not yet released (2026-12-27).** Near-Earth asteroids and comets are
+**1.1.0, 2026-12-27.** Near-Earth asteroids and comets are
 integrated with JPL's non-gravitational terms (ENGINE.md, "Small bodies: the
 catalog overlay"; VALIDATION.md, "Non-gravitational terms"). `.epm` is 1.3, and
 an older library refuses a catalog that has the terms. The dataset id is
 `…#83f58463` for DE440 alone. The catalog is `sbdb-20261217-nongrav.epm`: the
 12-17 base with `nongrav-20261227.epm` (1,018 bodies) folded in, 148,826,975
-bytes, sha256 `2a6ba246…323e`; every other record is the base's. Left to do at
-the release: publish it, pin it in `tools/fetch/catalog_fetch.py`, tell
-Astrolog and astromcp (library first, then catalog), and move the MCP config to
-the new file.
+bytes, sha256 `2a6ba246…323e`; every other record is the base's. It is
+published as `catalog-20261217-nongrav`, and the MCP config (user scope) serves
+it. Consumers move the library first, then the catalog.
 
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
@@ -448,6 +447,14 @@ The full list, with its numbers, is CHANGELOG.md "0.7.0".
 
 ## Released
 
+- **v1.1.0**, published 2026-12-27
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.0):
+  non-gravitational terms, EPM1 1.3. No ABI or wire change; the dataset id
+  moves (`…#83f58463`).
+- **catalog-20261217-nongrav**, published 2026-12-27
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261217-nongrav).
+  `sbdb-20261217-nongrav.epm` (EPM1 1.3, 1,603,301 records, sha256
+  `2a6ba246…323e`), for 1.1.0 and later.
 - **catalog-20261217**, published 2026-12-17
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261217).
   `sbdb-20261217.epm` (EPM1 1.2, 1,603,301 records, sha256 `c0488371…3ed`):
