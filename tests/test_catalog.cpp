@@ -85,6 +85,11 @@ Record expected_for(uint64_t spkid) {
         for (int i = 0; i < 6; ++i)
             r.covariance[catalog::packed_index(i, i)] = 1e-18 * double(i + 1);
     }
+    if (spkid == 20000005 || spkid == 20000009) { // alone, and after a covariance
+        r.flags |= RecordFlags::kNonGrav | RecordFlags::kExtended;
+        const double k = double(spkid % 10);
+        r.nongrav = {1e-9 * k, -2e-14 * k, 3e-10 * k, -45.5 * k, 1.0, 0.0, 2.0, 5.093, 1.0 + k};
+    }
     if (spkid == 20000001 || spkid == 20000003) {
         r.flags |= RecordFlags::kHasName; // writer derives this for named records
     }
@@ -120,6 +125,16 @@ void expect_records_equal(const Record& a, const Record& b) {
         for (int k = 0; k < 21; ++k)
             CHECK(a.covariance[k] == b.covariance[k]);
     }
+    const NonGrav &p = a.nongrav, &q = b.nongrav; // the defaults where there are none
+    CHECK(p.a1 == q.a1);
+    CHECK(p.a2 == q.a2);
+    CHECK(p.a3 == q.a3);
+    CHECK(p.dt == q.dt);
+    CHECK(p.aln == q.aln);
+    CHECK(p.nk == q.nk);
+    CHECK(p.nm == q.nm);
+    CHECK(p.nn == q.nn);
+    CHECK(p.r0 == q.r0);
     // name_offset is a pool position, not part of the compared payload.
 }
 
@@ -280,8 +295,16 @@ TEST_CASE("writer_rejects_bad_input") {
     CHECK(!writer.add(bad_cov, "6").ok());
 
     Record unknown = make_asteroid(20000006);
-    unknown.flags |= uint8_t(1u << 7); // bits 0-6 are defined (1.2)
+    unknown.flags |= 1u << 9; // bits 0-8 are defined (1.3)
     CHECK(!writer.add(unknown, "6").ok());
+
+    Record bad_thrust = make_asteroid(20000006);
+    bad_thrust.flags |= RecordFlags::kNonGrav;
+    bad_thrust.nongrav.r0 = 0.0; // g(r) divides by it
+    CHECK(!writer.add(bad_thrust, "6").ok());
+    bad_thrust.nongrav = NonGrav{};
+    bad_thrust.nongrav.a2 = std::nan("");
+    CHECK(!writer.add(bad_thrust, "6").ok());
 
     Record hyper = make_asteroid(20000006);
     hyper.body_class = BodyClass::Comet;

@@ -1909,11 +1909,15 @@ struct Engine::Impl {
         return small_body_state(id, jd_tdb, out);
     }
 
-    // A force model for integrating body `id`: every mass but the body.
-    std::unique_ptr<BarycentricForce> force_for(int id) {
+    // The force model a catalog record is integrated with: every mass but
+    // the body's own, and the non-gravitational terms its orbit was fitted
+    // with, if it has any.
+    std::unique_ptr<BarycentricForce> force_for(const catalog::Record& rec) {
         auto f = std::make_unique<BarycentricForce>();
         f->perturbers = &perturbers;
-        f->exclude_id = id;
+        f->exclude_id = long(rec.spkid);
+        if (rec.has(catalog::RecordFlags::kNonGrav))
+            f->nongrav = rec.nongrav;
         return f;
     }
 
@@ -2062,7 +2066,7 @@ struct Engine::Impl {
         if (!seed)
             return seed.error();
         SmallBody b;
-        b.force = force_for(int(rec.spkid));
+        b.force = force_for(rec);
         b.memo = std::make_unique<WindowMemo<BarycentricForce>>(b.force.get(), IntegrateOptions{});
         b.memo->set_share(&windows, window_key(int(rec.spkid), 0));
         b.memo->set_seed(seed.value(), rec.epoch_jtdb);
@@ -2086,7 +2090,7 @@ struct Engine::Impl {
     Result<std::unique_ptr<SigmaTracks>> build_sigma_tracks(const catalog::Record& rec) {
         static constexpr double kMinSeedStepAu = 1e-7;
         std::vector<SigmaTracks::Column> columns;
-        auto track_force = force_for(int(rec.spkid));
+        auto track_force = force_for(rec);
         const double mu = gm_or_builtin(source.get(), body::kSun);
         const double t0 = rec.cov_epoch_jtdb;
         const double* x0 = rec.cov_elements;

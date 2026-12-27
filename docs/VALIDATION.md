@@ -160,10 +160,12 @@ a perihelion of Icarus (0.19 AU), `flyby-geo-apophis` and
 - **Closest approach** of Apophis went from 40,285 km to 38,017 km from the
   Earth's centre, at 21:46 TT, one-minute sampling.
 - **What remains** is not this interpolation: tightening it tenfold moves
-  neither median. Where it comes from is untested. The candidates are the
-  catalog's elements against Horizons' solutions (JPL#220 and JPL#196), and the
-  force model, whose Earth and Moon are themselves cubics 2.85 days apart.
-  Apophis's worst is a day after closest approach.
+  neither median. For Apophis most of it was the missing non-gravitational
+  terms: with them (2026-12-27, the same JPL#220 solution) the median is
+  0.45 km and the worst 5.4 km. Icarus stays at 1.1 km. The rest is untested;
+  the candidates are the force model's Earth and Moon, themselves cubics 2.85
+  days apart, and the Earth's oblateness, which it does not have. Apophis's
+  worst is a day after closest approach.
 - **Who moves.** See ENGINE.md, "Small bodies: the catalog overlay". Every body of Astrolog's
   13,808-body catalog was integrated across 1900–2100: 181 have a segment a
   cubic cannot hold (1.31%). Over ±10 years it is 168, so a body's flyby decides
@@ -257,6 +259,51 @@ Seen from the Earth, each is within 0.001″. The astromcp port's parity run
 found Nessus 112″ and 267″ from the Swiss Ephemeris at 1900 and 2100, and
 Chiron 0.6″. Those gaps are on the other side's precomputed file, not here.
 
+**Non-gravitational terms (measured 2026-12-27).** JPL's solutions for 651
+asteroids and 367 comets have a thrust besides gravity (ENGINE.md, "Small
+bodies: the catalog overlay"). Until 1.1.0 the engine left it out. A
+comparison of near-Earth asteroids with Horizons for astromcp found them
+drifting before about 1937. A random sample (seed fixed, drawn before looking),
+heliocentric geometric offset from Horizons at 1900, 1950, 2000, 2050 and
+2100, DE440 and SB441-N16:
+
+| 27 bodies whose solutions have the terms | 1900 | 1950 | 2000 | 2050 | 2100 |
+|---|---:|---:|---:|---:|---:|
+| 15 near-Earth asteroids, without: median · worst | 12″ · 45″ | 2.2″ · 120″ | 0.68″ · 1.6″ | 0.51″ · 4.8″ | 3.2″ · 605″ |
+| with | 0.011″ · 100″ | 0.005″ · 97″ | 0.001″ · 0.04″ | 0.001″ · 0.35″ | 0.005″ · 13″ |
+| 12 comets, without: median · worst | 516″ · 38° | 355″ · 6.8° | 21″ · 357″ | 33″ · 0.53° | 138″ · 9.8° |
+| with | 0.005″ · 0.77″ | 0.002″ · 0.33″ | 0.0003″ · 0.006″ | 0.0003″ · 0.003″ | 0.006″ · 0.024″ |
+
+- **Two asteroids stay loose** with the terms: 592968 (100″ at 1900, 97″ at
+  1950, 13″ at 2100) and 162120 (11″ at 2100). The other 25 are within 0.8″
+  throughout. The cause for the two is not established; a close approach
+  between the element epoch and the date would do it.
+- **Bodies without terms were right:** 15 near-Earth asteroids and 10 comets
+  whose solutions have none are within 0.55″ at every date, median 0.01″ or
+  better.
+- **As reported**, geocentric apparent longitude at 1850-05-11 0h UT, ours less
+  Horizons, with Horizons' own 3σ in right ascension:
+
+  | body | without | with | JPL 3σ |
+  |---|---:|---:|---:|
+  | Hermes | −100° | −3.8° | 0.6° |
+  | Apollo | 481′ | 12′ | 134′ |
+  | Asclepius | −9.4′ | −0.02′ | 0.8′ |
+  | Nereus | 3.1′ | 0.12′ | 2.3′ |
+
+  Eros, which has no terms, is 0.005′ off both times.
+- **Hermes** is the one left outside JPL's uncertainty: 1.7′ at 1900, 30′ at
+  1881. Why is not established. Tried one at a time, and not it: a hundredfold tighter integration
+  tolerance, DE441, perturber tables eight times denser, the Earth's
+  oblateness.
+- **Every law is used:** 644 bodies have an inverse square, 350 water ice's
+  law, 24 a third (R0 5 AU), and 44 comets a perihelion offset.
+- **Nothing else moved:** 720 answers of 168 bodies without terms (old build
+  against new, one catalog, four dates 1900–2100) are identical to the bit.
+- **Gate:** `horizons_nongravitational_terms` holds Amor, 67P and 81P at 1937,
+  2000 and 2050 to 0.05″; closed forms in `test_engine_catalog` hold each term,
+  the law and the offset.
+
 **Where the integration refuses:** with a kernel loaded, an instant outside
 its span is a coverage error naming the kernel's span (per-object errCode
 3, JSON `outside-coverage`). The trimmed `sb441-n16-de440span.bsp` covers
@@ -317,11 +364,11 @@ provisions the kernel (`small_bodies_need_the_kernel_past_a_century`).
 
 This is a verification fixture, not part of release ingestion: a catalog or ΔT
 release does not change it. Refresh it deliberately when what it pins changes:
-a new DE, a rebuilt `sample-100.epm`, or a Horizons model change you want to
+a new DE, a rebuilt `sample-100.epm` or `nongrav-3.epm`, or a Horizons model change you want to
 track. To refresh:
 
 1. Delete `horizons-raw/`.
-2. Run `tools/fetch/horizons_fetch.py` (60 requests, ~5 minutes of pauses;
+2. Run `tools/fetch/horizons_fetch.py` (63 requests at 5 s, ~5 minutes of pauses;
    check `--list` first).
 3. Run `tools/gen/gen_horizons_corpus.py`.
 4. Re-run the gate and review any moved residual before committing.

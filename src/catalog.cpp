@@ -24,9 +24,28 @@ namespace {
 
 constexpr uint32_t kFlagChunkZstd = kFlagZstd;
 constexpr size_t kIndexEntrySize = 40; // 4x u64, 2x u32
-constexpr uint8_t kKnownFlagMask = uint8_t(
+constexpr uint32_t kKnownFlagMask =
     RecordFlags::kSigmas | RecordFlags::kHg | RecordFlags::kDiameter | RecordFlags::kHasName |
-    RecordFlags::kCovariance | RecordFlags::kOrbitClass | RecordFlags::kHasProvDes);
+    RecordFlags::kCovariance | RecordFlags::kOrbitClass | RecordFlags::kHasProvDes |
+    RecordFlags::kExtended | RecordFlags::kNonGrav;
+constexpr uint32_t kFlagByte = 0xFFu; // the flags in the byte; the rest are extended
+constexpr int kExtendedShift = 8;
+
+// Reads the flag byte at p and the extended flags it may announce. Null for
+// a truncated record or a flag this version does not know.
+const char* get_flags(const char* p, const char* end, uint32_t& flags) {
+    if (p == end)
+        return nullptr;
+    flags = uint8_t(*p++);
+    if (flags & RecordFlags::kExtended) {
+        uint64_t extended;
+        if (!(p = get_uvarint(p, end, extended)) || extended == 0 ||
+            extended > (kKnownFlagMask >> kExtendedShift))
+            return nullptr;
+        flags |= uint32_t(extended) << kExtendedShift;
+    }
+    return flags & ~kKnownFlagMask ? nullptr : p;
+}
 
 struct OrbitClassCode {
     OrbitClass cls;
@@ -69,7 +88,9 @@ void append_chunk_index_entry(std::string& out, uint64_t data_offset, uint64_t s
 void encode_record(std::string& out, const Record& r) {
     put_uvarint(out, r.spkid);
     out.push_back(char(uint8_t(r.body_class)));
-    out.push_back(char(r.flags));
+    out.push_back(char(uint8_t(r.flags & kFlagByte)));
+    if (r.has(RecordFlags::kExtended))
+        put_uvarint(out, r.flags >> kExtendedShift);
     put_f64(out, r.epoch_jtdb);
     put_f64(out, r.a_au);
     put_f64(out, r.e);
@@ -96,6 +117,11 @@ void encode_record(std::string& out, const Record& r) {
     }
     if (r.has(RecordFlags::kOrbitClass))
         out.push_back(char(uint8_t(r.orbit_class)));
+    if (r.has(RecordFlags::kNonGrav)) {
+        const NonGrav& n = r.nongrav;
+        for (double v : {n.a1, n.a2, n.a3, n.dt, n.aln, n.nk, n.nm, n.nn, n.r0})
+            put_f64(out, v);
+    }
     put_uvarint(out, r.name_offset);
 }
 
@@ -111,12 +137,11 @@ const char* decode_record(const char* p, const char* end, std::string_view pool,
         return fail("truncated spkid");
     if (end - p < 2)
         return fail("truncated class/flags");
-    const uint8_t body_class = uint8_t(p[0]);
-    const uint8_t flags = uint8_t(p[1]);
-    p += 2;
+    const uint8_t body_class = uint8_t(*p++);
     if (!body_class_valid(body_class))
         return fail("unknown body class");
-    if (flags & ~kKnownFlagMask)
+    uint32_t flags;
+    if (!(p = get_flags(p, end, flags)))
         return fail("unknown record flags");
 
     r = Record{};
@@ -173,6 +198,15 @@ const char* decode_record(const char* p, const char* end, std::string_view pool,
         if (!orbit_class_valid(uint8_t(*p)))
             return fail("unknown orbit class");
         r.orbit_class = OrbitClass(uint8_t(*p++));
+    }
+    if (flags & RecordFlags::kNonGrav) {
+        NonGrav& n = r.nongrav;
+        for (double* v : {&n.a1, &n.a2, &n.a3, &n.dt, &n.aln, &n.nk, &n.nm, &n.nn, &n.r0}) {
+            if (!(p = get_f64(p, end, *v)))
+                return fail("truncated non-gravitational terms");
+        }
+        if (!n.finite())
+            return fail("bad non-gravitational terms");
     }
     if (!(p = get_uvarint(p, end, r.name_offset)))
         return fail("truncated name offset");
@@ -319,13 +353,18 @@ Result<void> Writer::add(const Record& r, std::string_view pdes, std::string_vie
     }
     if (r.orbit_class != OrbitClass::Unknown && !orbit_class_valid(uint8_t(r.orbit_class)))
         return make_error(ErrorCode::ArgumentError, "unknown orbit class");
+    if (r.has(RecordFlags::kNonGrav) && !r.nongrav.finite())
+        return make_error(ErrorCode::ArgumentError,
+                          "non-gravitational terms: non-finite value, or R0 not positive");
 
     Record out = r;
     out.body_class = r.body_class;
     out.name_offset = pool_.size();
     // The flags that say what follows are derived from what is given.
-    out.flags &=
-        uint8_t(~(RecordFlags::kHasName | RecordFlags::kHasProvDes | RecordFlags::kOrbitClass));
+    out.flags &= ~(RecordFlags::kHasName | RecordFlags::kHasProvDes | RecordFlags::kOrbitClass |
+                   RecordFlags::kExtended);
+    if (out.flags >> kExtendedShift)
+        out.flags |= RecordFlags::kExtended;
     if (r.orbit_class != OrbitClass::Unknown)
         out.flags |= RecordFlags::kOrbitClass;
     pool_.append(pdes.data(), pdes.size());
@@ -634,10 +673,9 @@ Reader::for_each_name(const std::function<void(uint64_t spkid, const Names&)>& f
             // stepped over by what the flags say is present.
             if (!(p = get_uvarint(p, end, r.spkid)) || end - p < 2)
                 return make_error(ErrorCode::CorruptionError, "record: truncated");
-            if (!body_class_valid(uint8_t(p[0])) || (uint8_t(p[1]) & ~kKnownFlagMask))
+            if (!body_class_valid(uint8_t(p[0])) || !(p = get_flags(p + 1, end, r.flags)))
                 return make_error(ErrorCode::CorruptionError, "record: bad class or flags");
-            r.flags = uint8_t(p[1]);
-            size_t skip = 2 + 7 * 8; // class, flags; epoch and six elements
+            size_t skip = 7 * 8; // epoch and six elements
             if (r.has(RecordFlags::kSigmas))
                 skip += 6 * 4;
             if (r.has(RecordFlags::kHg))
@@ -648,6 +686,8 @@ Reader::for_each_name(const std::function<void(uint64_t spkid, const Names&)>& f
                 skip += (1 + 6 + 21) * 8;
             if (r.has(RecordFlags::kOrbitClass))
                 skip += 1;
+            if (r.has(RecordFlags::kNonGrav))
+                skip += 9 * 8;
             if (end - p < std::ptrdiff_t(skip))
                 return make_error(ErrorCode::CorruptionError, "record: truncated");
             p += skip;

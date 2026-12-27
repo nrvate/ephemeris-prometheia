@@ -13,6 +13,7 @@
 
 #include <vector>
 
+#include <prometheia/nongrav.hpp>
 #include <prometheia/trajectory.hpp>
 
 namespace prometheia {
@@ -177,12 +178,15 @@ inline constexpr double kLightAuPerDay = 299792.458 * 86400.0 / 149597870.7;
 //   a_GR = mu / (c^2 r^3) [ (4 mu / r - v^2) r_vec + 4 (r . v) v_vec ]
 // with r, v relative to the Sun. It is the source of the relativistic
 // perihelion advance 6 pi mu / (c^2 a (1 - e^2)) per orbit (43"/century
-// for Mercury, ~0.3"/century at 2.8 AU). dydt[0..2] = velocity,
+// for Mercury, ~0.3"/century at 2.8 AU). A body whose orbit solution has
+// non-gravitational terms carries them in `nongrav` (nongrav.hpp), also
+// relative to the Sun. dydt[0..2] = velocity,
 // dydt[3..5] = acceleration. Not const: lazy perturber coverage.
 struct BarycentricForce {
     PerturberStates* perturbers = nullptr; // not owned
     bool relativity = true;                // the Sun's post-Newtonian term
     long exclude_id = -1;                  // the integrated body's own id: never perturbs itself
+    NonGrav nongrav{};                     // the body's own thrust; zero for most
 
     void operator()(const double y[6], double t, double dydt[6]) {
         dydt[0] = y[3];
@@ -197,7 +201,8 @@ struct BarycentricForce {
         }
         const size_t n = perturbers->count();
         const double* mu = perturbers->mus();
-        const long sun = relativity ? perturbers->sun_index() : -1;
+        const bool thrust = nongrav.any();
+        const long sun = relativity || thrust ? perturbers->sun_index() : -1;
         const long self = exclude_id >= 0 ? perturbers->index_of(exclude_id) : -1;
         double buffer[6 * 32];
         std::vector<double> large;
@@ -221,6 +226,15 @@ struct BarycentricForce {
             if (long(i) == sun) {
                 const double r[3] = {-dx, -dy, -dz};
                 const double v[3] = {y[3] - ps[3], y[4] - ps[4], y[5] - ps[5]};
+                if (thrust) {
+                    double push[3] = {0.0, 0.0, 0.0};
+                    nongrav.add(r, v, mu[i], push);
+                    ax += push[0];
+                    ay += push[1];
+                    az += push[2];
+                }
+                if (!relativity)
+                    continue;
                 const double rr = std::sqrt(d2);
                 const double v2 = v[0] * v[0] + v[1] * v[1] + v[2] * v[2];
                 const double rv = r[0] * v[0] + r[1] * v[1] + r[2] * v[2];

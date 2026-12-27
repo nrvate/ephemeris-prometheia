@@ -30,6 +30,17 @@ dataset id is `…#20f7703e` for DE440 alone.
 catalog, and the MCP config (user scope) serves it. The real-data tests
 still default to `sbdb-20261027.epm`.
 
+**1.1.0, not yet released (2026-12-27).** Near-Earth asteroids and comets are
+integrated with JPL's non-gravitational terms (ENGINE.md, "Small bodies: the
+catalog overlay"; VALIDATION.md, "Non-gravitational terms"). `.epm` is 1.3, and
+an older library refuses a catalog that has the terms. The dataset id is
+`…#83f58463` for DE440 alone. The catalog is `sbdb-20261217-nongrav.epm`: the
+12-17 base with `nongrav-20261227.epm` (1,018 bodies) folded in, 148,826,975
+bytes, sha256 `2a6ba246…323e`; every other record is the base's. Left to do at
+the release: publish it, pin it in `tools/fetch/catalog_fetch.py`, tell
+Astrolog and astromcp (library first, then catalog), and move the MCP config to
+the new file.
+
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
 sessions change; `ListAgents` names them. Astrolog's session hears about every
@@ -65,9 +76,10 @@ functions.
   Apophis's 2029 flyby had been 78,000 km wrong and Icarus 30,000 km at
   perihelion. The published tables never asked between samples.
 
-**Untested:** where the 1–15 km left against Horizons comes from: the orbit
-solutions, or the force model's Earth and Moon, themselves cubics 2.85 days
-apart. Worth measuring before quoting anything near a close encounter.
+**Partly answered, 2026-12-27:** most of the 1–15 km left against Horizons at
+Apophis's flyby was the missing non-gravitational terms; 0.45 km median and
+5.4 km worst remain. Untested for the rest: the force model's Earth and Moon,
+themselves cubics 2.85 days apart, and the Earth's oblateness.
 
 **Decided, not done:** astromcp's item 3. The 200 ms of `add_catalog` is the
 eager integrity check, kept so a corrupt file fails at load. A second

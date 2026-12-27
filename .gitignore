@@ -19,6 +19,7 @@ eop-raw/
 __pycache__/
 horizons-raw/
 cov-raw*/
+nongrav-raw*/
 stars-raw/
 fuzz-corpus/
 fuzz-artifacts/

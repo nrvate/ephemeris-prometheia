@@ -16,6 +16,9 @@
 // more than one, stops the cut and is named: nothing is guessed. With
 // --skip-missing such a line is named and left out, and the cut goes on.
 //
+// The non-gravitational overlay goes last: a later catalog's record replaces
+// a body's whole, terms included, and a cut that loses them so says it.
+//
 // With --all and no list it keeps every body: a refresh overlay folded into
 // its base, written as one up-to-date catalog that needs nothing stacked.
 //
@@ -110,6 +113,11 @@ int main(int argc, char** argv) {
         std::string pdes, name, prov_des;
     };
     std::map<uint64_t, Newest> newest;
+    // Whose newest record so far has non-gravitational terms (1.3). A later
+    // catalog without them (a refresh from the bulk query, which does not
+    // carry their law) takes them away, and the body drifts: said below.
+    std::set<uint64_t> thrust;
+    std::vector<uint64_t> thrust_lost;
     for (size_t k = 0; k < readers.size(); ++k) {
         auto indexed = readers[k].for_each_name([&](uint64_t spkid, const catalog::Names& n) {
             newest[spkid] =
@@ -119,6 +127,23 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "%s: %s\n", in_paths[k].c_str(), indexed.error().message.c_str());
             return 1;
         }
+        if (readers.size() < 2)
+            break; // nothing replaces anything
+        std::set<uint64_t> kept = thrust;
+        auto scanned = readers[k].for_each([&](const catalog::Record& r, const catalog::Names&) {
+            if (r.has(catalog::RecordFlags::kNonGrav))
+                kept.insert(r.spkid);
+            else
+                kept.erase(r.spkid);
+        });
+        if (!scanned.ok()) {
+            std::fprintf(stderr, "%s: %s\n", in_paths[k].c_str(), scanned.error().message.c_str());
+            return 1;
+        }
+        for (uint64_t spkid : thrust)
+            if (!kept.count(spkid))
+                thrust_lost.push_back(spkid);
+        thrust.swap(kept);
     }
     std::set<uint64_t> wanted;
     if (all) {
@@ -183,6 +208,22 @@ int main(int argc, char** argv) {
         return 1;
     }
 
+    size_t lost = 0;
+    std::string lost_names;
+    std::sort(thrust_lost.begin(), thrust_lost.end());
+    thrust_lost.erase(std::unique(thrust_lost.begin(), thrust_lost.end()), thrust_lost.end());
+    for (uint64_t spkid : thrust_lost) {
+        if (!wanted.count(spkid) || thrust.count(spkid))
+            continue;
+        if (++lost <= 5)
+            lost_names += (lost > 1 ? ", " : "") + newest[spkid].pdes;
+    }
+    if (lost)
+        std::fprintf(stderr,
+                     "warning: %zu bodies lose their non-gravitational terms to a later catalog "
+                     "(%s%s); fetch the overlay again (sbdb_fetch.py --nongrav) and give it last\n",
+                     lost, lost_names.c_str(), lost > 5 ? ", ..." : "");
+
     auto w = catalog::Writer::create(out_path, catalog::WriterOptions{});
     if (!w.ok()) {
         std::fprintf(stderr, "%s: %s\n", out_path.c_str(), w.error().message.c_str());
@@ -210,7 +251,8 @@ int main(int argc, char** argv) {
 
     // The first catalog's metadata, then what was cut and from what. No time
     // and no tool version, so the output depends only on the inputs. Its
-    // pull ends with the newest input's: a fold is as current as its overlay.
+    // pull ends with the newest input's: a fold is as current as its overlay,
+    // unless that overlay only adds to a few bodies and says so ("overlay").
     CborValue meta = readers.front().metadata();
     if (meta.type != CborValue::Type::Map)
         meta = CborValue::make_map();
@@ -218,6 +260,8 @@ int main(int argc, char** argv) {
         if (meta.items[i].text != "fetched_finished_utc")
             continue;
         for (const catalog::Reader& reader : readers) {
+            if (reader.metadata().find("overlay"))
+                continue;
             const CborValue* finished = reader.metadata().find("fetched_finished_utc");
             if (finished && finished->text > meta.items[i + 1].text) // ISO 8601 sorts by time
                 meta.items[i + 1] = *finished;

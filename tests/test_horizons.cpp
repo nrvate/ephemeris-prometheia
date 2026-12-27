@@ -142,7 +142,8 @@ Engine* engine_sb441() {
         e = std::make_unique<Engine>(std::move(opened).value());
         const std::string data = std::string(PROMETHEIA_SOURCE_DIR) + "/tests/data/";
         if (!e->add_catalog(data + "sample-100.epm").ok() ||
-            !e->add_catalog(data + "covariance-7.epm").ok() || !e->add_perturbers(kernel).ok())
+            !e->add_catalog(data + "covariance-7.epm").ok() ||
+            !e->add_catalog(data + "nongrav-3.epm").ok() || !e->add_perturbers(kernel).ok())
             e.reset();
     }
     return e.get();
@@ -487,6 +488,38 @@ TEST_CASE("horizons_small_bodies_sb441") {
     }
     at_epoch.print("SB441: small bodies astrometric, element epoch", "\"");
     ten_years.print("SB441: small bodies astrometric, +-10 years", "\"");
+}
+
+// Bodies integrated with their non-gravitational terms: Amor (the inverse
+// square), 67P and 81P (the comets' law, all three terms and a perihelion
+// offset), against Horizons at 1937, 2000 and 2050, heliocentric. Without
+// them 81P is 3.8 degrees off at 1937 and Amor 0.59", twelve times the limit
+// (docs/VALIDATION.md, "Non-gravitational terms").
+TEST_CASE("horizons_nongravitational_terms") {
+    Engine* e = engine_sb441();
+    if (!e)
+        return;
+    Worst worst;
+    int checked = 0;
+    for (const HorizonsVec& h : kHorizonsNonGrav) {
+        CalcOptions o = CalcOptions::geometric();
+        o.center = Center::Heliocentric;
+        o.frame = Frame::ICRF;
+        o.coords = Coords::Equatorial;
+        o.speed = false;
+        o.sigma = false;
+        auto r = e->calc(h.body, time::tt_from_tdb(h.jd_tdb), o);
+        REQUIRE(r.ok());
+        const double* p = r.value().pos.xyz_au;
+        const double off = std::sqrt((p[0] - h.x) * (p[0] - h.x) + (p[1] - h.y) * (p[1] - h.y) +
+                                     (p[2] - h.z) * (p[2] - h.z));
+        const double sep = off / std::sqrt(h.x * h.x + h.y * h.y + h.z * h.z) / kDeg * 3600.0;
+        worst.add(sep, h.request, h.jd_tdb);
+        ++checked;
+    }
+    CHECK(checked == 9);
+    CHECK(worst.v < 0.05);
+    worst.print("SB441: non-gravitational terms, 1937-2050", "\"");
 }
 
 // sigma_arcsec (the propagated full JPL covariance) against Horizons' own

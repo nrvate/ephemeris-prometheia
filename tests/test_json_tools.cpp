@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <cmath>
 
+#include <prometheia/catalog.hpp>
+
 #include "json_tools.hpp"
 #include "mcp.hpp"
 #include "synthetic_spk.hpp"
@@ -618,6 +620,53 @@ TEST_CASE("json_provenance_names_the_observer") {
     const Json helio =
         run(e, "positions", {{"time", t}, {"observer", "heliocentric"}, {"objects", {"Earth"}}});
     CHECK(helio["results"][0]["provenance"]["observer"] == "heliocentric");
+}
+
+// What a catalog body's accuracy statement may claim depends on its record:
+// the main belt's figures were once quoted for near-Earth asteroids and
+// comets that drifted by degrees.
+TEST_CASE("json_accuracy_follows_the_catalog_record") {
+    synth::TempFile tf("json-acc"), tf_cat("json-acc-cat");
+    Engine e = synth::open_synthetic(tf);
+    {
+        auto w = catalog::Writer::create(tf_cat.path.string(), catalog::WriterOptions{});
+        REQUIRE(w.ok());
+        catalog::Record r;
+        r.epoch_jtdb = 2460000.5;
+        r.a_au = 2.7;
+        r.e = 0.1;
+        const auto add = [&](uint64_t spkid, const char* pdes) {
+            r.spkid = spkid;
+            REQUIRE(w.value().add(r, pdes).ok());
+        };
+        r.body_class = catalog::BodyClass::Comet;
+        add(1000001, "1C"); // a comet without terms
+        r.body_class = catalog::BodyClass::Asteroid;
+        add(20000001, "1"); // main belt
+        r.e = 0.6;
+        add(20000002, "2"); // perihelion 1.08 AU, without terms
+        r.flags |= catalog::RecordFlags::kNonGrav;
+        r.nongrav.a2 = -1e-14;
+        add(20000003, "3"); // and with
+        REQUIRE(w.value().finish(CborValue::make_map()).ok());
+    }
+    REQUIRE(e.add_catalog(tf_cat.path.string()).ok());
+    const Json out = run(
+        e, "positions",
+        {{"time", {{"jd_tt", 2460010.5}}},
+         {"objects",
+          {{{"naif", 1000001}}, {{"naif", 20000001}}, {{"naif", 20000002}}, {{"naif", 20000003}}}}},
+        nullptr, 1);
+    REQUIRE(out.is_object());
+    const auto says = [&](int i, const char* text) {
+        REQUIRE(out["results"][i]["error"].is_null());
+        const Json& a = out["results"][i]["provenance"]["accuracy"];
+        return a["statement"].get<std::string>().find(text) != std::string::npos;
+    };
+    CHECK(says(0, "has no non-gravitational terms"));
+    CHECK(says(1, "for main-belt asteroids, up to 0.9\""));
+    CHECK(says(2, "has no non-gravitational terms"));
+    CHECK(says(3, "with JPL's non-gravitational terms"));
 }
 
 // An argument this engine does not serve -- houses, aspects, a misspelling --

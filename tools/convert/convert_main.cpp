@@ -196,6 +196,24 @@ ParseOutcome parse_row(const std::vector<std::string>& cols, const FieldMap& fm,
         r.flags |= catalog::RecordFlags::kCovariance;
     }
 
+    // Non-gravitational overlay columns (sbdb_fetch.py --nongrav): the terms
+    // and all the constants of their law. Any missing or unreadable cell is
+    // NaN, which the writer refuses by name.
+    if (!col("ALN").empty()) {
+        prometheia::NonGrav& n = r.nongrav;
+        const auto cell = [&](const char* name) { return parse_double_or(col(name), NAN); };
+        n.a1 = cell("A1");
+        n.a2 = cell("A2");
+        n.a3 = cell("A3");
+        n.dt = cell("DT");
+        n.aln = cell("ALN");
+        n.nk = cell("NK");
+        n.nm = cell("NM");
+        n.nn = cell("NN");
+        n.r0 = cell("R0");
+        r.flags |= catalog::RecordFlags::kNonGrav;
+    }
+
     // SBDB's orbit class (1.2), from the fixed table; a class the table
     // lacks stops the conversion by name rather than vanish.
     const std::string& cls = col("class");
@@ -391,6 +409,10 @@ int main(int argc, char** argv) {
            CborValue::make_text(prov.count("started_utc") ? prov.at("started_utc") : ""));
     put_kv("fetched_finished_utc",
            CborValue::make_text(prov.count("finished_utc") ? prov.at("finished_utc") : ""));
+    // What a partial overlay adds to its bodies ("nongrav", "covariance"). It
+    // is not a sweep, so a fold does not take its date (prometheia-catalog-subset).
+    if (prov.count("overlay"))
+        put_kv("overlay", CborValue::make_text(prov.at("overlay")));
     put_kv("sbdb_count", CborValue::make_unsigned(std::strtoull(
                              prov.count("count") ? prov.at("count").c_str() : "0", nullptr, 10)));
     put_kv("rows_skipped", CborValue::make_unsigned(skipped));

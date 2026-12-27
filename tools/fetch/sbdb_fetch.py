@@ -44,6 +44,16 @@ Modes:
                          prometheia-convert turns into a stackable overlay
                          .epm whose records answer sigma_arcsec. Also
                          --covariance-file FILE (one designation per line).
+  --nongrav            — the non-gravitational terms of every body whose
+                         orbit solution has them (near-Earth asteroids'
+                         Yarkovsky drift, comets' outgassing). Two queries
+                         list the bodies, then one sbdb.api request each
+                         (about 1,000), because only the single-object
+                         answer says which law the terms go with. Written as
+                         an overlay shard (the standard columns plus
+                         A1 A2 A3 DT ALN NK NM NN R0) whose elements and
+                         terms are one solution. See docs/INGESTION.md,
+                         "Non-gravitational terms".
 
 Server etiquette (deliberate policy — do not "optimize" away):
   - Requests are strictly SEQUENTIAL. One request in flight, ever. No
@@ -65,6 +75,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -97,6 +108,18 @@ DELTA_ROW_FIELDS = DEFAULT_FIELDS
 COV_LABELS = ["e", "q", "tp", "node", "peri", "i"]
 COV_FIELDS = (["cov_epoch", "cov_e", "cov_q", "cov_tp", "cov_om", "cov_w", "cov_i"] +
               [f"cov_{i}{j}" for i in range(6) for j in range(i, 6)])
+
+# Non-gravitational overlay columns. The terms, then the constants of the law
+# they are scaled by, g(r) = ALN (r/R0)^-NM (1 + (r/R0)^NN)^-NK. SBDB lists a
+# constant only when it is not the standard one of comets (its own "default",
+# in each parameter's description), so an absent constant is the default and
+# an absent term is zero.
+NONGRAV_DEFAULTS = {"A1": "0", "A2": "0", "A3": "0", "DT": "0", "ALN": "0.1112620426",
+                    "NK": "4.6142", "NM": "2.15", "NN": "5.093", "R0": "2.808"}
+NONGRAV_FIELDS = list(NONGRAV_DEFAULTS)
+# Published beside them, and no force: a comet's offset between its centres of
+# light and mass.
+NONGRAV_IGNORED = {"S0"}
 
 USER_AGENT = "curl/8.5.0"  # generic: nothing that identifies us (CLAUDE.md)
 
@@ -199,6 +222,47 @@ def covariance_cells(doc: dict) -> list[str]:
     return cells
 
 
+class UnknownModelParameter(ValueError):
+    """The orbit was solved with a parameter the force model does not have."""
+
+
+def nongrav_cells(doc: dict) -> list[str]:
+    """The NONGRAV_FIELDS cells of one sbdb.api response, or empty cells when
+    its solution has no A1, A2 or A3. A parameter this table does not know
+    raises: an orbit integrated without one of its forces is a wrong orbit."""
+    pars = {m.get("name"): m.get("value") for m in
+            (doc.get("orbit") or {}).get("model_pars") or []}
+    unknown = sorted(set(pars) - set(NONGRAV_DEFAULTS) - NONGRAV_IGNORED)
+    if unknown:
+        raise UnknownModelParameter(f"unknown model parameter(s) {', '.join(unknown)}")
+    if not any(pars.get(k) is not None for k in ("A1", "A2", "A3")):
+        return [""] * len(NONGRAV_FIELDS)
+    return [str(default if pars.get(k) is None else pars[k]).strip()
+            for k, default in NONGRAV_DEFAULTS.items()]
+
+
+def name_in_full(des: str, full: str) -> str:
+    """The proper name in a full name, as the query API's `name` has it, for
+    the bodies sbdb.api gives no shortname (every comet, and 'Oumuamua):
+    "50P/Arend", "16P/Brooks 2" (Brooks), "73P/Schwassmann-Wachmann 3-C",
+    "C/1996 B2 (Hyakutake)", "'Oumuamua (A/2017 U1)"."""
+    head, paren, tail = full.partition(" (")
+    if head == des:
+        return ""  # "363305 (2002 NV16)": numbered, unnamed
+    if paren:
+        inside = tail.rstrip(")")
+        name = head if inside.endswith(des) else inside
+    elif "/" in full and not full.endswith("/" + des):
+        name = full.split("/", 1)[1]
+    else:
+        return ""
+    # A fragment's letter ("73P-C") and a discoverer's ordinal are not in it.
+    fragment = re.search(r"-[A-Z]+\d*$", des)
+    if fragment:
+        name = name.removesuffix(fragment.group())
+    return re.sub(r" \d+$", "", name)
+
+
 def sbdb_single_to_row(doc: dict) -> list[str]:
     """Flatten a sbdb.api response into one sbdb-raw v1 TSV row (22 cols,
     kind first). Missing values become empty cells, matching query-API
@@ -239,8 +303,10 @@ def sbdb_single_to_row(doc: dict) -> list[str]:
     proper = ""
     if shortname.startswith(des + " "):
         proper = shortname[len(des) + 1:].strip()
-    elif shortname not in (des, f"({des})"):
+    elif shortname and shortname not in (des, f"({des})"):
         proper = shortname
+    elif not shortname:
+        proper = name_in_full(des, clean(obj.get("fullname")))
 
     orbit_class = obj.get("orbit_class")
     if isinstance(orbit_class, dict):
@@ -577,6 +643,7 @@ def covariance(args) -> int:
 
     write_provenance(out_dir, {
         "schema": "prometheia-covariance v1",
+        "overlay": "covariance",
         "source": "JPL SBDB single-object API (sbdb.api), cov=mat",
         "url": SINGLE_URL,
         "started_utc": started,
@@ -594,6 +661,94 @@ def covariance(args) -> int:
               f"{', '.join(refused)}", file=sys.stderr)
         return 1
     return 0
+
+
+def nongrav_bodies(delay: float) -> list[str]:
+    """The SPK-IDs of every body whose solution has A1, A2 or A3."""
+    ids = []
+    cdata = json.dumps({"OR": ["A1|DF", "A2|DF", "A3|DF"]}, separators=(",", ":"))
+    for kind in ("a", "c"):
+        doc = fetch_page(kind, ["spkid"], 0, 50000, False, sb_cdata=cdata)
+        rows = doc.get("data") or []
+        if len(rows) != int(doc.get("count", 0)):
+            raise RuntimeError(f"kind {kind}: {len(rows)} of {doc.get('count')} listed")
+        print(f"kind {kind}: {len(rows)} bodies with non-gravitational terms")
+        ids += [str(row[0]) for row in rows]
+        time.sleep(delay)
+    return ids
+
+
+def nongrav(args) -> int:
+    """The non-gravitational overlay: every body that has such terms, one
+    sbdb.api request each, resumable. The answers are kept verbatim under
+    json/, so the shard is rebuilt from them each run."""
+    out_dir = Path(args.out_dir)
+    raw = out_dir / "json"
+    raw.mkdir(parents=True, exist_ok=True)
+    listing = out_dir / "bodies.json"
+    if listing.exists():
+        ids = json.loads(listing.read_text())
+    else:
+        ids = nongrav_bodies(args.delay)
+        listing.write_text(json.dumps(ids))
+    failed = []
+    for spkid in ids:
+        path = raw / f"{spkid}.json"
+        if path.exists():
+            continue
+        try:
+            doc = fetch_single(spkid)
+        except SbdbRefusal as e:
+            failed.append(f"{spkid}: {e}")
+            continue
+        part = path.with_suffix(".part")
+        part.write_text(json.dumps(doc), encoding="utf-8")
+        part.rename(path)
+        time.sleep(args.delay)
+
+    rows, without = [], []
+    for spkid in ids:
+        path = raw / f"{spkid}.json"
+        if not path.exists():
+            continue
+        doc = json.loads(path.read_text(encoding="utf-8"))
+        try:
+            cells = nongrav_cells(doc)
+        except UnknownModelParameter as e:
+            failed.append(f"{spkid}: {e}")
+            continue
+        if not cells[0]:
+            without.append(spkid)  # re-solved without them since the listing
+        rows.append(sbdb_single_to_row(doc) + cells)
+    with (out_dir / "nongrav.tsv").open("w", encoding="utf-8", newline="") as fh:
+        fh.write("# fields: kind\t" + "\t".join(DEFAULT_FIELDS + NONGRAV_FIELDS) + "\n")
+        for row in rows:
+            fh.write("\t".join(row) + "\n")
+    # When the answers came, not when the shard was rebuilt from them: the
+    # same answers give the same overlay, byte for byte.
+    came = sorted((raw / f"{spkid}.json").stat().st_mtime for spkid in ids
+                  if (raw / f"{spkid}.json").exists())
+    stamp = [datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+             for t in (came[:1] + came[-1:] if came else [])] or ["", ""]
+    write_provenance(out_dir, {
+        "schema": "prometheia-nongrav v1",
+        "overlay": "nongrav",
+        "source": "JPL SBDB single-object API (sbdb.api), non-gravitational terms",
+        "url": SINGLE_URL,
+        "started_utc": stamp[0],
+        "finished_utc": stamp[1],
+        "fields": ",".join(DEFAULT_FIELDS + NONGRAV_FIELDS),
+        "kinds": "a,c",
+        "page_size": "1",
+        "pages": str(len(rows)),
+        "count": str(len(rows)),
+        "tool": "prometheia-fetch 0.1.0",
+    })
+    print(f"non-gravitational overlay: {len(rows)} bodies, {len(without)} of them "
+          f"without terms now -> {out_dir / 'nongrav.tsv'}")
+    for line in failed:
+        print(f"  NOT WRITTEN {line}", file=sys.stderr)
+    return 1 if failed else 0
 
 
 def main() -> int:
@@ -637,7 +792,13 @@ def main() -> int:
                          "(one sbdb.api request each)")
     ap.add_argument("--covariance-file", default="",
                     help="file of designations, one per line (# comments)")
+    ap.add_argument("--nongrav", action="store_true",
+                    help="fetch the non-gravitational terms of every body that has "
+                         "them (about 1,000 sbdb.api requests, one each)")
     args = ap.parse_args()
+
+    if args.nongrav:
+        return nongrav(args)
 
     if args.covariance or args.covariance_file:
         return covariance(args)

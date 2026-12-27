@@ -25,13 +25,15 @@
 #include <prometheia/cbor.hpp>
 #include <prometheia/error.hpp>
 #include <prometheia/io.hpp>
+#include <prometheia/nongrav.hpp>
 
 namespace prometheia::catalog {
 
 inline constexpr uint32_t kMagic = 0x314D5045u; // "EPM1" little-endian
 inline constexpr uint16_t kFormatMajor = 1;
-// 1.1: kCovariance records; 1.2: kOrbitClass and kHasProvDes.
-inline constexpr uint16_t kFormatMinor = 2;
+// 1.1: kCovariance records; 1.2: kOrbitClass and kHasProvDes; 1.3: the
+// extended flags and kNonGrav.
+inline constexpr uint16_t kFormatMinor = 3;
 inline constexpr uint32_t kHeaderSize = 64;
 inline constexpr uint32_t kFooterSize = 48;
 
@@ -45,15 +47,21 @@ enum class BodyClass : uint8_t {
     Other = 255,
 };
 
-// Record flag bits (byte `flags` in the record).
+// Record flag bits. The low seven are the record's flag byte. Its last bit,
+// kExtended, says that a uvarint of further flags follows the byte (1.3): in
+// memory they are the bits from 8 up, so there is room for as many as are
+// ever needed. The writer sets kExtended itself, and a record without any of
+// them is the bytes it was in 1.2.
 struct RecordFlags {
-    static constexpr uint8_t kSigmas = 1u << 0;     // 6 element sigmas present
-    static constexpr uint8_t kHg = 1u << 1;         // H magnitude + G slope present
-    static constexpr uint8_t kDiameter = 1u << 2;   // diameter present
-    static constexpr uint8_t kHasName = 1u << 3;    // a proper name follows pdes in the pool
-    static constexpr uint8_t kCovariance = 1u << 4; // full orbit covariance present (1.1)
-    static constexpr uint8_t kOrbitClass = 1u << 5; // SBDB orbit class byte present (1.2)
-    static constexpr uint8_t kHasProvDes = 1u << 6; // a provisional designation follows (1.2)
+    static constexpr uint32_t kSigmas = 1u << 0;     // 6 element sigmas present
+    static constexpr uint32_t kHg = 1u << 1;         // H magnitude + G slope present
+    static constexpr uint32_t kDiameter = 1u << 2;   // diameter present
+    static constexpr uint32_t kHasName = 1u << 3;    // a proper name follows pdes in the pool
+    static constexpr uint32_t kCovariance = 1u << 4; // full orbit covariance present (1.1)
+    static constexpr uint32_t kOrbitClass = 1u << 5; // SBDB orbit class byte present (1.2)
+    static constexpr uint32_t kHasProvDes = 1u << 6; // a provisional designation follows (1.2)
+    static constexpr uint32_t kExtended = 1u << 7;   // extended flags follow (1.3)
+    static constexpr uint32_t kNonGrav = 1u << 8;    // non-gravitational terms present (1.3)
 };
 
 // SBDB's orbit classes (its `class` field), coded in one byte (1.2). The
@@ -104,7 +112,7 @@ inline constexpr int packed_index(int i, int j) {
 struct Record {
     uint64_t spkid = 0;
     BodyClass body_class = BodyClass::Asteroid;
-    uint8_t flags = 0;
+    uint32_t flags = 0;
     double epoch_jtdb = 0.0; // JD, TDB, equinox J2000
     // Osculating elements: semimajor axis (AU, negative for hyperbolic comets),
     // eccentricity, inclination, ascending node, argument of perihelion, mean
@@ -122,9 +130,12 @@ struct Record {
     double cov_elements[6] = {0, 0, 0, 0, 0, 0};
     double covariance[21] = {};
     OrbitClass orbit_class = OrbitClass::Unknown; // flag kOrbitClass (1.2)
-    uint64_t name_offset = 0;                     // offset into the container's string pool
+    // The solution's non-gravitational terms (flag kNonGrav, 1.3). The
+    // elements were fitted with them, so they are integrated with them too.
+    NonGrav nongrav{};
+    uint64_t name_offset = 0; // offset into the container's string pool
 
-    bool has(uint8_t bit) const { return (flags & bit) != 0; }
+    bool has(uint32_t bit) const { return (flags & bit) != 0; }
 };
 
 struct Names {
@@ -153,8 +164,9 @@ public:
     // order. `pdes` is the primary designation and must be non-empty; `name`
     // is the optional proper name; `prov_des` the optional provisional
     // designation (kept only when it differs from pdes). None may contain
-    // NUL. The kHasName and kHasProvDes flags are derived here, and
-    // kOrbitClass from r.orbit_class, so callers need not set them.
+    // NUL. The kHasName and kHasProvDes flags are derived here,
+    // kOrbitClass from r.orbit_class and kExtended from the flags above it,
+    // so callers need not set them.
     Result<void> add(const Record& r, std::string_view pdes, std::string_view name = {},
                      std::string_view prov_des = {});
 

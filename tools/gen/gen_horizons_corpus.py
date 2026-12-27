@@ -61,6 +61,9 @@ def fmt(v):
 
 
 def body_of(name, command):
+    for short, cmd, spkid in hf.NONGRAV_BODIES:
+        if cmd == command:
+            return spkid
     if command.endswith(";"):
         return SMALL_BODY_SPKID_BASE + int(command[:-1])
     return int(command)
@@ -75,7 +78,7 @@ def main():
     with open(os.path.join(args.raw_dir, "manifest.json")) as f:
         manifest = json.load(f)
 
-    obs_rows, vec_rows, ext_rows, sbext_rows, prov = [], [], [], [], []
+    obs_rows, vec_rows, ext_rows, sbext_rows, nongrav_rows, prov = [], [], [], [], [], []
     for name, purpose, params in hf.requests():
         if name.startswith("tdbtt-") or name.startswith("tdblt-"):
             continue  # a measurement of Horizons' TDB-TT (docs/TIME.md), not a fixture
@@ -125,6 +128,14 @@ def main():
                 vals = [num(r[idx[c]]) for c in ("JDTDB", "X", "Y", "Z", "VX", "VY", "VZ")]
                 sbext_rows.append(f'    {{"{name}", {body}, ' + ", ".join(fmt(v) for v in vals)
                                   + "},")
+            continue
+
+        if name.startswith("nongrav-"):
+            # Their records are tests/data/nongrav-3.epm: a table of its own.
+            for r in rows:
+                vals = [num(r[idx[c]]) for c in ("JDTDB", "X", "Y", "Z", "VX", "VY", "VZ")]
+                nongrav_rows.append(f'    {{"{name}", {body}, ' + ", ".join(fmt(v) for v in vals)
+                                    + "},")
             continue
 
         if params["EPHEM_TYPE"] == "'VECTORS'":
@@ -194,7 +205,13 @@ def main():
         "// Small bodies centuries from their element epoch (sbext-helio-*, 1600-2499,",
         "// the span Horizons serves them): heliocentric geometric vectors, as kHorizonsVec.",
         "const HorizonsVec kHorizonsSbExt[] = {",
-    ] + sbext_rows + ["};", ""]
+    ] + sbext_rows + [
+        "};",
+        "",
+        "// Bodies with non-gravitational terms (nongrav-helio-*; their records are",
+        "// tests/data/nongrav-3.epm): heliocentric geometric vectors, as kHorizonsVec.",
+        "const HorizonsVec kHorizonsNonGrav[] = {",
+    ] + nongrav_rows + ["};", ""]
     text = "\n".join(lines)
 
     def data(t):
@@ -208,7 +225,8 @@ def main():
     with open(OUT, "w") as f:
         f.write(text)
     print(f"tests/horizons_corpus.inc: {len(obs_rows)} observer rows, {len(vec_rows)} vector rows, "
-          f"{len(ext_rows)} extended-span rows, {len(sbext_rows)} small-body long-span rows")
+          f"{len(ext_rows)} extended-span rows, {len(sbext_rows)} small-body long-span rows, "
+          f"{len(nongrav_rows)} non-gravitational rows")
     return 0
 
 

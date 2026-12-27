@@ -25,7 +25,15 @@ Assertions (each fires on the defect it names):
   * shortfall-silent     bodies in neither the base nor the sweep did not make
                          the exit status 1;
   * exact-refused        a base + sweep that agree with SBDB's count, or one
-                         with bodies gone from SBDB, failed the run.
+                         with bodies gone from SBDB, failed the run;
+  * nongrav-law-wrong    a non-gravitational law's constants were not the ones
+                         given, or the comets' default where none are, or a
+                         body without terms was written with some;
+  * nongrav-unknown-silent  a solution with a parameter the force model does
+                         not have was written as if it were complete;
+  * comet-name-wrong     a name read out of a full name is not the query
+                         API's: sbdb.api gives comets no shortname, and until
+                         2026-12-27 their overlays had no names.
 
 Hermetic and instant. In tools/gate.sh.
 """
@@ -47,7 +55,8 @@ import sbdb_fetch  # noqa: E402
 
 ASSERTIONS = ("run-stopped", "unusable-written", "reason-missing", "refusal-silent",
               "good-cells-wrong", "refresh-misses-body", "refresh-takes-all",
-              "shortfall-silent", "exact-refused")
+              "shortfall-silent", "exact-refused", "nongrav-law-wrong",
+              "nongrav-unknown-silent", "comet-name-wrong")
 
 DATA = [[float(10 * i + j + 1) for j in range(6)] for i in range(6)]
 
@@ -131,6 +140,30 @@ def completeness_status(base, sweep, live):
             return sbdb_fetch.check_refresh_complete(args)
 
 
+# (designation, full name, the query API's `name`), as SBDB gives them.
+NAMES = [("50P", "50P/Arend", "Arend"), ("16P", "16P/Brooks 2", "Brooks"),
+         ("11P", "11P/Tempel-Swift-LINEAR", "Tempel-Swift-LINEAR"),
+         ("73P-C", "73P/Schwassmann-Wachmann 3-C", "Schwassmann-Wachmann"),
+         ("1996 B2", "C/1996 B2 (Hyakutake)", "Hyakutake"),
+         ("2017 U1", "'Oumuamua (A/2017 U1)", "'Oumuamua"),
+         ("363305", "363305 (2002 NV16)", ""), ("2005 VL1", "(2005 VL1)", "")]
+
+
+def nongrav_answers():
+    """nongrav_cells over a comet (constants left out: the default law, and
+    S0, which is no force), an asteroid's inverse square, a body without
+    terms, and one with a parameter nobody here knows."""
+    def cells(**pars):
+        return sbdb_fetch.nongrav_cells(
+            {"orbit": {"model_pars": [{"name": k, "value": v} for k, v in pars.items()]}})
+    try:
+        unknown = cells(A2="1E-14", AMRAT="0.01")
+    except sbdb_fetch.UnknownModelParameter:
+        unknown = "refused"
+    return (cells(A1="1E-9", DT="-37.5", S0="577.8"),
+            cells(A2="-3E-15", ALN="1.", NK="0.", NM="2.", R0="1."), cells(), unknown)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     ap.add_argument("--list-assertions", action="store_true")
@@ -181,6 +214,17 @@ def main():
     short = completeness_status([1, 2, 3], [3, 4], 5)
     asserts.judge("shortfall-silent", short != 1, f"shortfall-silent: status {short}",
                   into=fails)
+    ice, square, none, unknown = nongrav_answers()
+    asserts.judge("nongrav-law-wrong",
+                  ice != ["1E-9", "0", "0", "-37.5", "0.1112620426", "4.6142", "2.15",
+                          "5.093", "2.808"]
+                  or square != ["0", "-3E-15", "0", "0", "1.", "0.", "2.", "5.093", "1."]
+                  or any(none), f"nongrav-law-wrong: {ice} {square} {none}", into=fails)
+    asserts.judge("nongrav-unknown-silent", unknown != "refused",
+                  f"nongrav-unknown-silent: {unknown}", into=fails)
+    names = [(des, got) for des, full, want in NAMES
+             if (got := sbdb_fetch.name_in_full(des, full)) != want]
+    asserts.judge("comet-name-wrong", names, f"comet-name-wrong: {names}", into=fails)
     exact = completeness_status([1, 2, 3], [3, 4], 4)
     gone = completeness_status([1, 2, 3], [3, 4], 3)
     asserts.judge("exact-refused", (exact, gone) != (0, 0),

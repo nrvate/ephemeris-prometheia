@@ -688,7 +688,10 @@ Json corrections_applied(const ResolvedObject& obj, const CalcOptions& o) {
 }
 
 // Measured accuracy, from the documents that measured it (never a promise).
-Json accuracy(const ResolvedObject& obj) {
+// For a catalog body it depends on the record: a near-Earth asteroid or a
+// comet is pushed by more than gravity, and close approaches magnify what is
+// left, so the main belt's figures are not theirs.
+Json accuracy(const ResolvedObject& obj, const Engine& engine) {
     switch (obj.kind) {
     case ResolvedObject::Kind::Star:
         return {{"statement", "apparent place agrees with ERFA (the IAU SOFA algorithms) to 0.34 "
@@ -706,15 +709,39 @@ Json accuracy(const ResolvedObject& obj) {
     case ResolvedObject::Kind::Body:
         break;
     }
-    if (body::ephemeris_id(obj.naif_id) >= 1000)
+    if (body::ephemeris_id(obj.naif_id) >= 1000) {
+        if (const auto cb = engine.catalog_body(obj.naif_id); cb.ok()) {
+            const catalog::Record& rec = cb.value().record;
+            if (rec.has(catalog::RecordFlags::kNonGrav))
+                return {{"statement",
+                         "integrated from JPL SBDB elements with JPL's non-gravitational terms: "
+                         "against JPL Horizons, heliocentric over 1900-2100, 25 of 27 such bodies "
+                         "within 0.8\" (median 0.011\" or better, with the asteroid perturber "
+                         "kernel) and the other two at up to 11\" and 100\". Close approaches to a "
+                         "planet magnify any difference, and further out it can be degrees (Hermes "
+                         "4 deg in 1850)"},
+                        {"doc", "docs/VALIDATION.md"}};
+            constexpr double kNearEarthQ = 1.3; // AU, the usual definition
+            if (rec.body_class == catalog::BodyClass::Comet ||
+                rec.a_au * (1.0 - rec.e) < kNearEarthQ)
+                return {{"statement",
+                         "integrated from JPL SBDB elements; this catalog's record has no "
+                         "non-gravitational terms. Where JPL's solution has none either, within "
+                         "0.55\" of JPL Horizons, heliocentric over 1900-2100 (25 near-Earth "
+                         "asteroids and comets); where JPL's has them and the catalog lacks them, "
+                         "arcseconds to tens of degrees off within a century"},
+                        {"doc", "docs/VALIDATION.md"}};
+        }
         return {{"statement",
                  "integrated from JPL SBDB elements: against JPL Horizons 0.04\" rms within "
-                 "10 years of the element epoch (0.005\" with JPL's asteroid perturbers) and "
-                 "up to 0.9\" over 1600-2500 with them; without them a body is served only "
+                 "10 years of the element epoch (0.005\" with JPL's asteroid perturbers) and, "
+                 "for main-belt asteroids, up to 0.9\" over 1600-2500 with them; without them a "
+                 "body is served only "
                  "within 100 years of its element epoch (8.7\"); outside 1600-2500 JPL "
                  "publishes no reference and the error grows to arcminutes over millennia; "
                  "sigma_arcsec where the catalog carries a covariance"},
                 {"doc", "docs/VALIDATION.md"}};
+    }
     return {{"statement", "JPL planetary ephemeris; positions agree with JPL Horizons to 6 µas "
                           "over 1800-2100 and 8.3 µas outside DE440's span (-3000 to 9000)"},
             {"doc", "docs/VALIDATION.md"}};
@@ -922,7 +949,7 @@ Result<Json> positions(Engine& engine, const Context& ctx, const Json& a, ToolEr
                      {"corrections", corrections_applied(obj, o)},
                      {"frame", options->frame_words},
                      {"coordinates", o.coords == Coords::Ecliptic ? "ecliptic" : "equatorial"},
-                     {"accuracy", accuracy(obj)}};
+                     {"accuracy", accuracy(obj, engine)}};
         if (!named_models.empty()) {
             std::string named;
             for (const std::string& x : named_models)

@@ -186,6 +186,60 @@ TEST_CASE("catalog_subset_stacks_overlays_newest_wins") {
     fs::remove(out);
 }
 
+// A body's non-gravitational terms go with its newest record. The overlay
+// that brings them is folded in silence; a later one without them (a refresh)
+// is the way to lose them, so that fold names the body.
+TEST_CASE("catalog_subset_says_when_a_fold_loses_nongravitational_terms") {
+    auto src =
+        catalog::Reader::open(std::string(PROMETHEIA_SOURCE_DIR) + "/tests/data/sample-100.epm");
+    REQUIRE(src.ok());
+    auto ceres = src.value().lookup(20000001);
+    REQUIRE(ceres.ok());
+    const fs::path terms = temp_path("terms.epm"), plain = temp_path("plain.epm"),
+                   out = temp_path("terms-fold.epm");
+    const auto overlay = [&](const fs::path& path, bool with) {
+        catalog::Record r = ceres.value();
+        if (with) {
+            r.flags |= catalog::RecordFlags::kNonGrav;
+            r.nongrav.a2 = -3e-14;
+        }
+        auto w = catalog::Writer::create(path.string(), catalog::WriterOptions{});
+        REQUIRE(w.ok());
+        REQUIRE(w.value().add(r, "1", "Ceres").ok());
+        CborValue meta = CborValue::make_map();
+        for (const char* s : {"overlay", "nongrav", "fetched_finished_utc", "2099-01-01T00:00:00Z"})
+            meta.items.push_back(CborValue::make_text(s));
+        REQUIRE(w.value().finish(std::move(meta)).ok());
+    };
+    overlay(terms, true);
+    overlay(plain, false);
+    const auto folded_a2 = [&] {
+        auto f = catalog::Reader::open(out.string());
+        REQUIRE(f.ok());
+        auto r = f.value().lookup(20000001);
+        REQUIRE(r.ok());
+        return r.value().has(catalog::RecordFlags::kNonGrav) ? r.value().nongrav.a2 : 0.0;
+    };
+    std::string err;
+    REQUIRE(run_subset("--all", out, err, plain.string() + " " + terms.string() + " ") == 0);
+    CHECK(err.empty());
+    CHECK(folded_a2() == -3e-14);
+    {
+        // An overlay of a few bodies' terms does not date the whole catalog.
+        auto f = catalog::Reader::open(out.string());
+        REQUIRE(f.ok());
+        const CborValue* end = f.value().metadata().find("fetched_finished_utc");
+        REQUIRE(end != nullptr);
+        CHECK(end->text < "2099");
+    }
+    REQUIRE(run_subset("--all", out, err, terms.string() + " " + plain.string() + " ") == 0);
+    CHECK(err.find("1 bodies lose their non-gravitational terms to a later catalog (1)") !=
+          std::string::npos);
+    CHECK(folded_a2() == 0.0);
+    for (const fs::path& p : {terms, plain, out})
+        fs::remove(p);
+}
+
 TEST_CASE("catalog_subset_names_a_body_reached_by_its_old_designation") {
     // A 1.2 overlay: a numbered body with its old provisional designation and
     // orbit class. A list line by the old designation is served, the cutter

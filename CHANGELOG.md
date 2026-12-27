@@ -13,12 +13,41 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
-## Unreleased
+## 1.1.0 — unreleased
 
+Near-Earth asteroids and comets are integrated with the thrust JPL fits for
+them. The C ABI (6) and protocol v4 are unchanged. The `.epm` format is 1.3.
+The dataset id moves (`…#83f58463` for DE440 alone).
+
+**For anyone who loads catalogs:** the fix needs both this version and a
+catalog that has the terms. A 1.2 catalog loads and answers as before. A
+version before 1.1.0 cannot use a catalog with the terms: 1.0.1 loads it, then
+answers every name lookup, and every body stored in the same chunk as one with
+terms (Ceres among them), with a corruption error. No position is wrong, but
+move the library first.
+
+- **Non-gravitational terms** (docs/ENGINE.md, "Small bodies: the catalog
+  overlay"; docs/VALIDATION.md, "Non-gravitational terms"). JPL's solutions for
+  651 asteroids and 367 comets include one: the Yarkovsky drift, or outgassing.
+  Without it those bodies drifted with no warning. In a random sample against
+  Horizons over 1900–2100, the 12 comets were up to 38° off and are now within
+  0.8″; the 15 asteroids were up to 605″ off, and 13 are now within 0.4″. Two
+  asteroids still reach 11″ and 100″. In 1850 Hermes was 100° off and is now
+  3.8°. Bodies without such terms answer as before, bit for bit.
+- **The accuracy note in JSON and MCP replies follows the body.** It quoted the
+  main belt's 0.9″ for every catalog body, near-Earth asteroids and comets
+  included.
+- **EPM1 1.3** (docs/FORMAT.md): the terms, and an extension of the record
+  flags, whose byte was full but for one bit.
+- **`sbdb_fetch.py --nongrav`** fetches the terms (docs/INGESTION.md,
+  "Non-gravitational terms"). `prometheia-catalog-subset` warns when a fold
+  loses them, and `prometheia-info` counts them.
+- **Comet names in overlays.** A comet fetched one at a time (`--covariance`,
+  `--delta-prev`) lost its name, so it no longer answered to it.
 - **The catalog is current to 2026-12-18** (`catalog-20261217`,
   `sbdb-20261217.epm`, 1,603,301 records), a full SBDB pull: 22,248 new
   bodies, 2,406 moved orbits and 57 name changes since `sbdb-20261102.epm`
-  (docs/INGESTION.md, "Freshness", tier 3). The `.epm` format is unchanged.
+  (docs/INGESTION.md, "Freshness", tier 3). It is EPM1 1.2, without the terms.
 
 ## 1.0.1 — 2026-12-13
 
