@@ -40,6 +40,10 @@ bytes, sha256 `2a6ba246…323e`; every other record is the base's. It is
 published as `catalog-20261217-nongrav`, and the MCP config (user scope) serves
 it. Consumers move the library first, then the catalog.
 
+**1.1.1, 2026-12-28.** The version macros and the metadata of a cut of a cut
+(CHANGELOG.md). No answer changes; the dataset id is `…#0ea9eeef` for DE440
+alone.
+
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
 sessions change; `ListAgents` names them. Astrolog's session hears about every
@@ -447,6 +451,10 @@ The full list, with its numbers, is CHANGELOG.md "0.7.0".
 
 ## Released
 
+- **v1.1.1**, published 2026-12-28
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.1): two
+  small fixes. No answer, ABI, format or wire change; the dataset id moves
+  (`…#0ea9eeef`). It uses `catalog-20261217-nongrav`, as 1.1.0 does.
 - **v1.1.0**, published 2026-12-27
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.0):
   non-gravitational terms, EPM1 1.3. No ABI or wire change; the dataset id

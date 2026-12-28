@@ -13,9 +13,11 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
-## Unreleased
+## 1.1.1 — 2026-12-28
 
-No answer changes.
+Two small fixes. No answer changes. The C ABI (6), protocol v4 and the `.epm`
+format (1.3) are unchanged. The dataset id moves (`…#0ea9eeef` for DE440
+alone), as it does with every release.
 
 - **`PROMETHEIA_VERSION_MINOR` and `_PATCH`** (and `version_minor`,
   `version_patch`) follow the version again. They stayed at 0 in 1.0.1 and

@@ -23,9 +23,9 @@ version and a plain statement of what is *not* in it:
 
 All six milestones complete, plus protocol version 4 (2026-09-17), the work
 of releases 0.2.0 to 0.7.3 (2026-09-18 to 2026-09-29) and, in 1.0.0
-(2026-11-26), what is summarised after the list. The last release is 1.1.0
-(2026-12-27): near-Earth asteroids and comets are integrated with JPL's
-non-gravitational terms. Since 1.0.0 the C ABI
+(2026-11-26), what is summarised after the list. The last release is 1.1.1
+(2026-12-28), two small fixes; 1.1.0 (2026-12-27) integrates near-Earth
+asteroids and comets with JPL's non-gravitational terms. Since 1.0.0 the C ABI
 is stable: within 1.x the C interface is only appended to
 ([docs/C_API.md](docs/C_API.md), "ABI stability").
 
