@@ -645,8 +645,8 @@ TEST_CASE("json_accuracy_follows_the_catalog_record") {
         add(20000001, "1"); // main belt
         r.e = 0.6;
         add(20000002, "2"); // perihelion 1.08 AU, without terms
-        r.flags |= catalog::RecordFlags::kNonGrav;
-        r.nongrav.a2 = -1e-14;
+        r.flags |= catalog::RecordFlags::kThrust;
+        r.thrust.a2 = -1e-14;
         add(20000003, "3"); // and with
         REQUIRE(w.value().finish(CborValue::make_map()).ok());
     }
@@ -663,10 +663,10 @@ TEST_CASE("json_accuracy_follows_the_catalog_record") {
         const Json& a = out["results"][i]["provenance"]["accuracy"];
         return a["statement"].get<std::string>().find(text) != std::string::npos;
     };
-    CHECK(says(0, "has no non-gravitational terms"));
+    CHECK(says(0, "has no thrust terms"));
     CHECK(says(1, "for main-belt asteroids, up to 0.9\""));
-    CHECK(says(2, "has no non-gravitational terms"));
-    CHECK(says(3, "with JPL's non-gravitational terms"));
+    CHECK(says(2, "has no thrust terms"));
+    CHECK(says(3, "with JPL's thrust terms"));
 }
 
 // An argument this engine does not serve -- houses, aspects, a misspelling --

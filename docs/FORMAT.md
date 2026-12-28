@@ -53,7 +53,7 @@ HTTP Range) can locate the index from the tail alone.
 |----:|------|-------|
 | 0   | u32  | magic, `0x314D5045` ("EPM1" little-endian) |
 | 4   | u16  | format major (1; bump for breaking changes) |
-| 6   | u16  | format minor (1: adds the `kCovariance` record block; 2: `kOrbitClass` and `kHasProvDes`; 3: the extended flags and `kNonGrav`; readers accept any minor of major 1 and reject unknown record flags) |
+| 6   | u16  | format minor (1: adds the `kCovariance` record block; 2: `kOrbitClass` and `kHasProvDes`; 3: the extended flags and `kThrust`; readers accept any minor of major 1 and reject unknown record flags) |
 | 8   | u32  | header size in bytes (64) |
 | 12  | u32  | flags: bit 0 = chunks are zstd-compressed |
 | 16  | u64  | record count |
@@ -116,7 +116,7 @@ order:
 | 8 | f32 | diameter [km] — only if flag `kDiameter` |
 | 9 | f64 + f64 ×6 + f64 ×21 | covariance block — only if flag `kCovariance` (1.1): covariance epoch (JD TDB); the nominal cometary elements at that epoch {e, q [AU], tp [JD TDB], Ω [rad], ω [rad], i [rad]}; the 6×6 covariance of those elements, packed upper triangle row-major ((0,0), (0,1), …, (5,5)), units squared |
 | 10 | u8 | SBDB orbit class — only if flag `kOrbitClass` (1.2): a code of the fixed table below |
-| 10a | f64 ×9 | non-gravitational terms — only if extended flag `kNonGrav` (1.3): A1, A2, A3 [AU/day²], DT [days], then the law's constants ALN, NK, NM, NN, R0 [AU] |
+| 10a | f64 ×9 | thrust terms — only if extended flag `kThrust` (1.3): A1, A2, A3 [AU/day²], DT [days], then the law's constants ALN, NK, NM, NN, R0 [AU] |
 | 11 | uvarint | name offset into the string pool |
 
 Record flag bits:
@@ -142,9 +142,9 @@ Record flag bits:
 
 Extended flag bits (in memory, `RecordFlags` holds them from bit 8 up):
 
-- bit 0 `kNonGrav` (1.3) — the orbit solution's non-gravitational terms. The
+- bit 0 `kThrust` (1.3) — the orbit solution's thrust terms. The
   elements were fitted together with them, so a reader that integrates must
-  apply them ([ENGINE.md](ENGINE.md), "Non-gravitational terms"). The five
+  apply them ([ENGINE.md](ENGINE.md), "Thrust terms"). The five
   constants are always written, defaults included, so a reader needs no table
   of them.
 
@@ -183,7 +183,7 @@ strictly ascending spkid; all six elements and epoch finite; `e >= 0` and
 `e != 1`; `a != 0` with sign(a) = sign(1 − e) (elliptic a > 0, hyperbolic
 a < 0); no NUL inside pdes or name; unknown flag bits rejected; a covariance block
 must be finite with non-negative variances, cometary `e >= 0`, `e != 1` and
-`q > 0`; non-gravitational terms must be finite with `R0 > 0`. Unknown body
+`q > 0`; thrust terms must be finite with `R0 > 0`. Unknown body
 classes are rejected on decode.
 
 **uvarint** is LEB128: 7 payload bits per byte, least significant first,
@@ -205,7 +205,7 @@ Exactly one CBOR map, decoded with the library's RFC 8949 subset codec
 depth capped at 64). The converter writes: `format`, `generator`, `frame`,
 `time_scale`, `elements`, `source`, `source_url`, `fetched_started_utc`,
 `fetched_finished_utc`, `sbdb_count`, `rows_skipped`, `spkid_dupes`, and
-`overlay` (`covariance` or `nongrav`) for an overlay that only adds to a few
+`overlay` (`covariance`) for an overlay that only adds to a few
 bodies.
 `prometheia-catalog-subset` keeps the first input's map and adds `subset_of`
 and `subset_of_records` (and sets `fetched_finished_utc` to the newest
@@ -231,7 +231,7 @@ should not require reading all of it.
 Minor versions may only add flag bits, body classes or metadata keys —
 readers of a newer file by an older library must fail loudly on unknown flag
 bits (they do), which is the trade for v1 simplicity. So a library before
-1.1.0 refuses a 1.3 catalog that holds any `kNonGrav` record: the name scan and
+1.1.0 refuses a 1.3 catalog that holds any `kThrust` record: the name scan and
 the body's chunk fail with a corruption error, not a wrong position. New record
 blocks take an extended flag (1.3). Anything else is a
 major-version bump with a new magic.

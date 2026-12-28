@@ -61,7 +61,7 @@ def fmt(v):
 
 
 def body_of(name, command):
-    for short, cmd, spkid in hf.NONGRAV_BODIES:
+    for short, cmd, spkid in hf.THRUST_BODIES:
         if cmd == command:
             return spkid
     if command.endswith(";"):
@@ -78,7 +78,7 @@ def main():
     with open(os.path.join(args.raw_dir, "manifest.json")) as f:
         manifest = json.load(f)
 
-    obs_rows, vec_rows, ext_rows, sbext_rows, nongrav_rows, prov = [], [], [], [], [], []
+    obs_rows, vec_rows, ext_rows, sbext_rows, thrust_rows, prov = [], [], [], [], [], []
     for name, purpose, params in hf.requests():
         if name.startswith("tdbtt-") or name.startswith("tdblt-"):
             continue  # a measurement of Horizons' TDB-TT (docs/TIME.md), not a fixture
@@ -130,11 +130,11 @@ def main():
                                   + "},")
             continue
 
-        if name.startswith("nongrav-"):
-            # Their records are tests/data/nongrav-3.epm: a table of its own.
+        if name.startswith("thrust-"):
+            # Their records are tests/data/thrust-3.epm: a table of its own.
             for r in rows:
                 vals = [num(r[idx[c]]) for c in ("JDTDB", "X", "Y", "Z", "VX", "VY", "VZ")]
-                nongrav_rows.append(f'    {{"{name}", {body}, ' + ", ".join(fmt(v) for v in vals)
+                thrust_rows.append(f'    {{"{name}", {body}, ' + ", ".join(fmt(v) for v in vals)
                                     + "},")
             continue
 
@@ -208,10 +208,10 @@ def main():
     ] + sbext_rows + [
         "};",
         "",
-        "// Bodies with non-gravitational terms (nongrav-helio-*; their records are",
-        "// tests/data/nongrav-3.epm): heliocentric geometric vectors, as kHorizonsVec.",
-        "const HorizonsVec kHorizonsNonGrav[] = {",
-    ] + nongrav_rows + ["};", ""]
+        "// Bodies with thrust terms (thrust-helio-*; their records are",
+        "// tests/data/thrust-3.epm): heliocentric geometric vectors, as kHorizonsVec.",
+        "const HorizonsVec kHorizonsThrust[] = {",
+    ] + thrust_rows + ["};", ""]
     text = "\n".join(lines)
 
     def data(t):
@@ -226,7 +226,7 @@ def main():
         f.write(text)
     print(f"tests/horizons_corpus.inc: {len(obs_rows)} observer rows, {len(vec_rows)} vector rows, "
           f"{len(ext_rows)} extended-span rows, {len(sbext_rows)} small-body long-span rows, "
-          f"{len(nongrav_rows)} non-gravitational rows")
+          f"{len(thrust_rows)} thrust rows")
     return 0
 
 

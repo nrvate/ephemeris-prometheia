@@ -27,7 +27,7 @@ constexpr size_t kIndexEntrySize = 40; // 4x u64, 2x u32
 constexpr uint32_t kKnownFlagMask =
     RecordFlags::kSigmas | RecordFlags::kHg | RecordFlags::kDiameter | RecordFlags::kHasName |
     RecordFlags::kCovariance | RecordFlags::kOrbitClass | RecordFlags::kHasProvDes |
-    RecordFlags::kExtended | RecordFlags::kNonGrav;
+    RecordFlags::kExtended | RecordFlags::kThrust;
 constexpr uint32_t kFlagByte = 0xFFu; // the flags in the byte; the rest are extended
 constexpr int kExtendedShift = 8;
 
@@ -117,8 +117,8 @@ void encode_record(std::string& out, const Record& r) {
     }
     if (r.has(RecordFlags::kOrbitClass))
         out.push_back(char(uint8_t(r.orbit_class)));
-    if (r.has(RecordFlags::kNonGrav)) {
-        const NonGrav& n = r.nongrav;
+    if (r.has(RecordFlags::kThrust)) {
+        const Thrust& n = r.thrust;
         for (double v : {n.a1, n.a2, n.a3, n.dt, n.aln, n.nk, n.nm, n.nn, n.r0})
             put_f64(out, v);
     }
@@ -199,14 +199,14 @@ const char* decode_record(const char* p, const char* end, std::string_view pool,
             return fail("unknown orbit class");
         r.orbit_class = OrbitClass(uint8_t(*p++));
     }
-    if (flags & RecordFlags::kNonGrav) {
-        NonGrav& n = r.nongrav;
+    if (flags & RecordFlags::kThrust) {
+        Thrust& n = r.thrust;
         for (double* v : {&n.a1, &n.a2, &n.a3, &n.dt, &n.aln, &n.nk, &n.nm, &n.nn, &n.r0}) {
             if (!(p = get_f64(p, end, *v)))
-                return fail("truncated non-gravitational terms");
+                return fail("truncated thrust terms");
         }
         if (!n.finite())
-            return fail("bad non-gravitational terms");
+            return fail("bad thrust terms");
     }
     if (!(p = get_uvarint(p, end, r.name_offset)))
         return fail("truncated name offset");
@@ -353,9 +353,9 @@ Result<void> Writer::add(const Record& r, std::string_view pdes, std::string_vie
     }
     if (r.orbit_class != OrbitClass::Unknown && !orbit_class_valid(uint8_t(r.orbit_class)))
         return make_error(ErrorCode::ArgumentError, "unknown orbit class");
-    if (r.has(RecordFlags::kNonGrav) && !r.nongrav.finite())
+    if (r.has(RecordFlags::kThrust) && !r.thrust.finite())
         return make_error(ErrorCode::ArgumentError,
-                          "non-gravitational terms: non-finite value, or R0 not positive");
+                          "thrust terms: non-finite value, or R0 not positive");
 
     Record out = r;
     out.body_class = r.body_class;
@@ -686,7 +686,7 @@ Reader::for_each_name(const std::function<void(uint64_t spkid, const Names&)>& f
                 skip += (1 + 6 + 21) * 8;
             if (r.has(RecordFlags::kOrbitClass))
                 skip += 1;
-            if (r.has(RecordFlags::kNonGrav))
+            if (r.has(RecordFlags::kThrust))
                 skip += 9 * 8;
             if (end - p < std::ptrdiff_t(skip))
                 return make_error(ErrorCode::CorruptionError, "record: truncated");

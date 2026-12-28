@@ -69,12 +69,12 @@ SBEXT_YEARS = [1600, 1700, 1800, 1900, 2100, 2200, 2300, 2400, 2499]
 # Centaurs a century from their element epoch, where encounters with the
 # giant planets amplify everything (docs/VALIDATION.md, "Centaurs").
 CENTAUR_EPOCHS_TDB = [2415020.5, 2451545.0, 2488069.5]  # 1900, 2000, 2100
-# Bodies whose orbit solutions have non-gravitational terms, both laws and two
+# Bodies whose orbit solutions have thrust terms, both laws and two
 # with a perihelion offset: 1937, 2000 and 2050, where leaving the terms out
 # costs 0.5" (Amor) to degrees (Wild 2). Their records are
-# tests/data/nongrav-3.epm, fetched the same day: a new solution moves both.
-NONGRAV_EPOCHS_TDB = [2428534.5, 2451544.5, 2469807.5]
-NONGRAV_BODIES = [("amor", "DES=20001221;", 20001221),
+# tests/data/thrust-3.epm, fetched the same day: a new solution moves both.
+THRUST_EPOCHS_TDB = [2428534.5, 2451544.5, 2469807.5]
+THRUST_BODIES = [("amor", "DES=20001221;", 20001221),
                   ("67p", "DES=67P;CAP;NOFRAG", 1000012),
                   ("81p", "DES=81P;CAP;NOFRAG", 1000107)]
 SBEXT_EPOCHS_TDB = [2451545.0 + 365.25 * (y - 2000) for y in SBEXT_YEARS]
@@ -209,10 +209,10 @@ def requests():
     for name, number in SMALL_BODIES[:3]:
         out.append((f"sbext-helio-{name}", "small body heliocentric vectors, millennia out (TDB)",
                     vectors(f"{number};", "500@10", SBEXT_EPOCHS_TDB)))
-    for name, cmd, _ in NONGRAV_BODIES:
-        out.append((f"nongrav-helio-{name}",
-                    "heliocentric vectors of a body with non-gravitational terms (TDB)",
-                    vectors(cmd, "500@10", NONGRAV_EPOCHS_TDB)))
+    for name, cmd, _ in THRUST_BODIES:
+        out.append((f"thrust-helio-{name}",
+                    "heliocentric vectors of a body with thrust terms (TDB)",
+                    vectors(cmd, "500@10", THRUST_EPOCHS_TDB)))
     # Two centaurs, heliocentric geometric vectors: a measurement for
     # docs/VALIDATION.md, not a fixture (the generator skips them).
     for name, number in [("chiron", "2060"), ("nessus", "7066")]:

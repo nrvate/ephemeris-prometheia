@@ -206,10 +206,10 @@ TEST_CASE("catalog_subset_stacks_overlays_newest_wins") {
     fs::remove(out);
 }
 
-// A body's non-gravitational terms go with its newest record. The overlay
+// A body's thrust terms go with its newest record. The overlay
 // that brings them is folded in silence; a later one without them (a refresh)
 // is the way to lose them, so that fold names the body.
-TEST_CASE("catalog_subset_says_when_a_fold_loses_nongravitational_terms") {
+TEST_CASE("catalog_subset_says_when_a_fold_loses_thrust_terms") {
     auto src =
         catalog::Reader::open(std::string(PROMETHEIA_SOURCE_DIR) + "/tests/data/sample-100.epm");
     REQUIRE(src.ok());
@@ -220,14 +220,14 @@ TEST_CASE("catalog_subset_says_when_a_fold_loses_nongravitational_terms") {
     const auto overlay = [&](const fs::path& path, bool with) {
         catalog::Record r = ceres.value();
         if (with) {
-            r.flags |= catalog::RecordFlags::kNonGrav;
-            r.nongrav.a2 = -3e-14;
+            r.flags |= catalog::RecordFlags::kThrust;
+            r.thrust.a2 = -3e-14;
         }
         auto w = catalog::Writer::create(path.string(), catalog::WriterOptions{});
         REQUIRE(w.ok());
         REQUIRE(w.value().add(r, "1", "Ceres").ok());
         CborValue meta = CborValue::make_map();
-        for (const char* s : {"overlay", "nongrav", "fetched_finished_utc", "2099-01-01T00:00:00Z"})
+        for (const char* s : {"overlay", "thrust", "fetched_finished_utc", "2099-01-01T00:00:00Z"})
             meta.items.push_back(CborValue::make_text(s));
         REQUIRE(w.value().finish(std::move(meta)).ok());
     };
@@ -238,7 +238,7 @@ TEST_CASE("catalog_subset_says_when_a_fold_loses_nongravitational_terms") {
         REQUIRE(f.ok());
         auto r = f.value().lookup(20000001);
         REQUIRE(r.ok());
-        return r.value().has(catalog::RecordFlags::kNonGrav) ? r.value().nongrav.a2 : 0.0;
+        return r.value().has(catalog::RecordFlags::kThrust) ? r.value().thrust.a2 : 0.0;
     };
     std::string err;
     REQUIRE(run_subset("--all", out, err, plain.string() + " " + terms.string() + " ") == 0);
@@ -253,11 +253,46 @@ TEST_CASE("catalog_subset_says_when_a_fold_loses_nongravitational_terms") {
         CHECK(end->text < "2099");
     }
     REQUIRE(run_subset("--all", out, err, terms.string() + " " + plain.string() + " ") == 0);
-    CHECK(err.find("1 bodies lose their non-gravitational terms to a later catalog (1)") !=
-          std::string::npos);
+    CHECK(err.find("1 bodies lose their thrust terms to a later catalog (1)") != std::string::npos);
     CHECK(folded_a2() == 0.0);
     for (const fs::path& p : {terms, plain, out})
         fs::remove(p);
+}
+
+// A pull's directory holds a body with a thrust twice: the sweep's row, which
+// cannot carry it, and the single-object API's whole one. The whole one is
+// taken whichever shard is read first, and it is not a duplicate.
+TEST_CASE("convert_takes_the_row_with_the_thrust") {
+    const std::string head = "# fields: kind\tspkid\tpdes\tepoch\te\ta\ti\tom\tw\tma";
+    const std::string terms = "\tA1\tA2\tA3\tDT\tALN\tNK\tNM\tNN\tR0";
+    const std::string sweep = head + "\na\t20000007\t7\t2461000.5\t0.2\t2.5\t5\t10\t20\t30\n" +
+                              "a\t20000008\t8\t2461000.5\t0.1\t2.2\t5\t10\t20\t30\n";
+    const std::string whole = head + terms +
+                              "\na\t20000007\t7\t2461200.5\t0.2\t2.6\t5\t10\t20\t30" +
+                              "\t0\t-3e-14\t0\t0\t1\t0\t2\t5.093\t1\n";
+    for (const char* name : {"a.tsv", "z.tsv"}) { // read before the sweep's, and after
+        const fs::path dir = temp_path("raw"), out = temp_path("raw.epm");
+        fs::create_directory(dir);
+        write(dir / "part-a-000000000.tsv", sweep);
+        write(dir / name, whole);
+        const std::string cmd =
+            std::string(CONVERT_BIN) + " " + dir.string() + " -o " + out.string() + " >/dev/null";
+        const int st = std::system(cmd.c_str());
+        REQUIRE((WIFEXITED(st) && WEXITSTATUS(st) == 0));
+        auto cat = catalog::Reader::open(out.string());
+        REQUIRE(cat.ok());
+        CHECK(cat.value().record_count() == 2);
+        auto r = cat.value().lookup(20000007);
+        REQUIRE(r.ok());
+        CHECK(r.value().a_au == 2.6);
+        CHECK(r.value().thrust.a2 == -3e-14);
+        CHECK(r.value().has(catalog::RecordFlags::kThrust));
+        const CborValue* dupes = cat.value().metadata().find("spkid_dupes");
+        REQUIRE(dupes != nullptr);
+        CHECK(dupes->u == 0);
+        fs::remove_all(dir);
+        fs::remove(out);
+    }
 }
 
 TEST_CASE("catalog_subset_names_a_body_reached_by_its_old_designation") {

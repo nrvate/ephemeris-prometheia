@@ -13,7 +13,7 @@
 
 #include <vector>
 
-#include <prometheia/nongrav.hpp>
+#include <prometheia/thrust.hpp>
 #include <prometheia/trajectory.hpp>
 
 namespace prometheia {
@@ -179,14 +179,14 @@ inline constexpr double kLightAuPerDay = 299792.458 * 86400.0 / 149597870.7;
 // with r, v relative to the Sun. It is the source of the relativistic
 // perihelion advance 6 pi mu / (c^2 a (1 - e^2)) per orbit (43"/century
 // for Mercury, ~0.3"/century at 2.8 AU). A body whose orbit solution has
-// non-gravitational terms carries them in `nongrav` (nongrav.hpp), also
+// thrust terms carries them in `thrust` (thrust.hpp), also
 // relative to the Sun. dydt[0..2] = velocity,
 // dydt[3..5] = acceleration. Not const: lazy perturber coverage.
 struct BarycentricForce {
     PerturberStates* perturbers = nullptr; // not owned
     bool relativity = true;                // the Sun's post-Newtonian term
     long exclude_id = -1;                  // the integrated body's own id: never perturbs itself
-    NonGrav nongrav{};                     // the body's own thrust; zero for most
+    Thrust thrust{};                       // the body's own thrust; zero for most
 
     void operator()(const double y[6], double t, double dydt[6]) {
         dydt[0] = y[3];
@@ -201,8 +201,8 @@ struct BarycentricForce {
         }
         const size_t n = perturbers->count();
         const double* mu = perturbers->mus();
-        const bool thrust = nongrav.any();
-        const long sun = relativity || thrust ? perturbers->sun_index() : -1;
+        const bool pushed = thrust.any();
+        const long sun = relativity || pushed ? perturbers->sun_index() : -1;
         const long self = exclude_id >= 0 ? perturbers->index_of(exclude_id) : -1;
         double buffer[6 * 32];
         std::vector<double> large;
@@ -226,9 +226,9 @@ struct BarycentricForce {
             if (long(i) == sun) {
                 const double r[3] = {-dx, -dy, -dz};
                 const double v[3] = {y[3] - ps[3], y[4] - ps[4], y[5] - ps[5]};
-                if (thrust) {
+                if (pushed) {
                     double push[3] = {0.0, 0.0, 0.0};
-                    nongrav.add(r, v, mu[i], push);
+                    thrust.add(r, v, mu[i], push);
                     ax += push[0];
                     ay += push[1];
                     az += push[2];

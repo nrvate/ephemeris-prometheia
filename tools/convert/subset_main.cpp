@@ -16,8 +16,8 @@
 // more than one, stops the cut and is named: nothing is guessed. With
 // --skip-missing such a line is named and left out, and the cut goes on.
 //
-// The non-gravitational overlay goes last: a later catalog's record replaces
-// a body's whole, terms included, and a cut that loses them so says it.
+// A later catalog's record replaces a body's whole, its thrust terms included,
+// and a fold that loses a body's terms that way says so.
 //
 // With --all and no list it keeps every body: a refresh overlay folded into
 // its base, written as one up-to-date catalog that needs nothing stacked.
@@ -113,9 +113,9 @@ int main(int argc, char** argv) {
         std::string pdes, name, prov_des;
     };
     std::map<uint64_t, Newest> newest;
-    // Whose newest record so far has non-gravitational terms (1.3). A later
-    // catalog without them (a refresh from the bulk query, which does not
-    // carry their law) takes them away, and the body drifts: said below.
+    // Whose newest record so far has thrust terms (1.3). A later catalog
+    // made by an earlier version's fetcher has the body without them, and
+    // takes them away: said below.
     std::set<uint64_t> thrust;
     std::vector<uint64_t> thrust_lost;
     for (size_t k = 0; k < readers.size(); ++k) {
@@ -131,7 +131,7 @@ int main(int argc, char** argv) {
             break; // nothing replaces anything
         std::set<uint64_t> kept = thrust;
         auto scanned = readers[k].for_each([&](const catalog::Record& r, const catalog::Names&) {
-            if (r.has(catalog::RecordFlags::kNonGrav))
+            if (r.has(catalog::RecordFlags::kThrust))
                 kept.insert(r.spkid);
             else
                 kept.erase(r.spkid);
@@ -220,8 +220,8 @@ int main(int argc, char** argv) {
     }
     if (lost)
         std::fprintf(stderr,
-                     "warning: %zu bodies lose their non-gravitational terms to a later catalog "
-                     "(%s%s); fetch the overlay again (sbdb_fetch.py --nongrav) and give it last\n",
+                     "warning: %zu bodies lose their thrust terms to a later catalog (%s%s) made "
+                     "without them: fetch it again with this version's sbdb_fetch.py\n",
                      lost, lost_names.c_str(), lost > 5 ? ", ..." : "");
 
     auto w = catalog::Writer::create(out_path, catalog::WriterOptions{});

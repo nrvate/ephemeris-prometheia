@@ -160,7 +160,7 @@ a perihelion of Icarus (0.19 AU), `flyby-geo-apophis` and
 - **Closest approach** of Apophis went from 40,285 km to 38,017 km from the
   Earth's centre, at 21:46 TT, one-minute sampling.
 - **What remains** is not this interpolation: tightening it tenfold moves
-  neither median. For Apophis most of it was the missing non-gravitational
+  neither median. For Apophis most of it was the missing thrust
   terms: with them (2026-12-27, the same JPL#220 solution) the median is
   0.45 km and the worst 5.4 km. Icarus stays at 1.1 km. The rest is untested;
   the candidates are the force model's Earth and Moon, themselves cubics 2.85
@@ -259,7 +259,7 @@ Seen from the Earth, each is within 0.001″. The astromcp port's parity run
 found Nessus 112″ and 267″ from the Swiss Ephemeris at 1900 and 2100, and
 Chiron 0.6″. Those gaps are on the other side's precomputed file, not here.
 
-**Non-gravitational terms (measured 2026-12-27).** JPL's solutions for 651
+**Thrust terms (measured 2026-12-27).** JPL's solutions for 651
 asteroids and 367 comets have a thrust besides gravity (ENGINE.md, "Small
 bodies: the catalog overlay"). Until 1.1.0 the engine left it out. A
 comparison of near-Earth asteroids with Horizons for astromcp found them
@@ -309,7 +309,7 @@ heliocentric geometric offset from Horizons at 1900, 1950, 2000, 2050 and
   law, 24 a third (R0 5 AU), and 44 comets a perihelion offset.
 - **Nothing else moved:** 720 answers of 168 bodies without terms (old build
   against new, one catalog, four dates 1900–2100) are identical to the bit.
-- **Gate:** `horizons_nongravitational_terms` holds Amor, 67P and 81P at 1937,
+- **Gate:** `horizons_thrust_terms` holds Amor, 67P and 81P at 1937,
   2000 and 2050 to 0.05″; closed forms in `test_engine_catalog` hold each term,
   the law and the offset.
 
@@ -373,7 +373,7 @@ provisions the kernel (`small_bodies_need_the_kernel_past_a_century`).
 
 This is a verification fixture, not part of release ingestion: a catalog or ΔT
 release does not change it. Refresh it deliberately when what it pins changes:
-a new DE, a rebuilt `sample-100.epm` or `nongrav-3.epm`, or a Horizons model change you want to
+a new DE, a rebuilt `sample-100.epm` or `thrust-3.epm`, or a Horizons model change you want to
 track. To refresh:
 
 1. Delete `horizons-raw/`.

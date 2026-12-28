@@ -1910,14 +1910,14 @@ struct Engine::Impl {
     }
 
     // The force model a catalog record is integrated with: every mass but
-    // the body's own, and the non-gravitational terms its orbit was fitted
+    // the body's own, and the thrust terms its orbit was fitted
     // with, if it has any.
     std::unique_ptr<BarycentricForce> force_for(const catalog::Record& rec) {
         auto f = std::make_unique<BarycentricForce>();
         f->perturbers = &perturbers;
         f->exclude_id = long(rec.spkid);
-        if (rec.has(catalog::RecordFlags::kNonGrav))
-            f->nongrav = rec.nongrav;
+        if (rec.has(catalog::RecordFlags::kThrust))
+            f->thrust = rec.thrust;
         return f;
     }
 

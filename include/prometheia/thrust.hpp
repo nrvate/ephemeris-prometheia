@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 //
-// Non-gravitational acceleration, the model JPL's orbit solutions use
+// Thrust acceleration, the model JPL's orbit solutions use
 // (Marsden, Sekanina & Yeomans 1973; the offset DT, Yeomans & Chodas 1989).
 // A comet's outgassing and an asteroid's Yarkovsky drift are the same three
 // numbers under two laws:
@@ -12,8 +12,8 @@
 // and t^ = n^ x r^, in the plane and forward. With DT, g is taken at the
 // heliocentric distance the body had DT days earlier on its osculating
 // orbit: a comet brightest after perihelion has DT > 0.
-#ifndef PROMETHEIA_NONGRAV_HPP
-#define PROMETHEIA_NONGRAV_HPP
+#ifndef PROMETHEIA_THRUST_HPP
+#define PROMETHEIA_THRUST_HPP
 
 #include <cmath>
 
@@ -21,7 +21,7 @@
 
 namespace prometheia {
 
-struct NonGrav {
+struct Thrust {
     double a1 = 0.0, a2 = 0.0, a3 = 0.0; // radial, transverse, normal, AU/day^2 at g = 1
     double dt = 0.0;                     // days
     // The law's constants; these are SBDB's defaults, water ice's. An
@@ -70,4 +70,4 @@ struct NonGrav {
 
 } // namespace prometheia
 
-#endif // PROMETHEIA_NONGRAV_HPP
+#endif // PROMETHEIA_THRUST_HPP

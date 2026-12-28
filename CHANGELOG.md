@@ -13,6 +13,26 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
+## 1.1.2 — 2026-12-28
+
+One catalog, under a plain name. No position changes. The C ABI (6), protocol
+v4 and the `.epm` format (1.3) are unchanged. The dataset id moves
+(`…#3384c7a0` for DE440 alone), as it does with every release.
+
+- **The catalog is `sbdb-20261228.epm`** (`catalog-20261228`). 1.1.0 came with
+  a specially named one, which it replaces: all 1,603,301 records are the same,
+  field by field. Libraries before 1.1.0 still cannot use it.
+- **An ordinary pull brings the thrust terms** (docs/INGESTION.md, "The thrust
+  terms"). `sbdb_fetch.py` had a separate mode for them, and their overlay had
+  to be folded in last after every refresh or they were lost. Both are gone.
+- **Covariance and delta overlays keep a body's thrust.** Their rows came
+  without it, so stacking one took it away and the body drifted again.
+- **Names in the C++ interface:** `prometheia::Thrust` (`thrust.hpp`),
+  `Record::thrust` and `RecordFlags::kThrust` are the 1.1.0 names' successors.
+  The C interface never had them.
+- A pull resumed after its sweep had finished asks for no further page, and
+  keeps the sweep's dates.
+
 ## 1.1.1 — 2026-12-28
 
 Two small fixes. No answer changes. The C ABI (6), protocol v4 and the `.epm`
@@ -40,11 +60,11 @@ answers every name lookup, and every body stored in the same chunk as one with
 terms (Ceres among them), with a corruption error. No position is wrong, but
 move the library first.
 
-- **The catalog with the terms** is `sbdb-20261217-nongrav.epm`
-  (`catalog-20261217-nongrav`): the 2026-12-17 catalog with the 1,018 bodies'
-  records replaced, every other record identical.
-- **Non-gravitational terms** (docs/ENGINE.md, "Small bodies: the catalog
-  overlay"; docs/VALIDATION.md, "Non-gravitational terms"). JPL's solutions for
+- **The catalog with the terms** is `sbdb-20261228.epm` (`catalog-20261228`):
+  the 2026-12-17 catalog with 1,018 bodies' records replaced, every other
+  record identical.
+- **Thrust terms** (docs/ENGINE.md, "Small bodies: the catalog
+  overlay"; docs/VALIDATION.md, "Thrust terms"). JPL's solutions for
   651 asteroids and 367 comets include one: the Yarkovsky drift, or outgassing.
   Without it those bodies drifted with no warning. In a random sample against
   Horizons over 1900–2100, the 12 comets were up to 38° off and are now within
@@ -56,9 +76,9 @@ move the library first.
   included.
 - **EPM1 1.3** (docs/FORMAT.md): the terms, and an extension of the record
   flags, whose byte was full but for one bit.
-- **`sbdb_fetch.py --nongrav`** fetches the terms (docs/INGESTION.md,
-  "Non-gravitational terms"). `prometheia-catalog-subset` warns when a fold
-  loses them, and `prometheia-info` counts them.
+- **Fetching the terms** (docs/INGESTION.md, "The thrust terms").
+  `prometheia-catalog-subset` warns when a fold loses them, and
+  `prometheia-info` counts them.
 - **Comet names in overlays.** A comet fetched one at a time (`--covariance`,
   `--delta-prev`) lost its name, so it no longer answered to it.
 - **The catalog is current to 2026-12-18** (`catalog-20261217`,

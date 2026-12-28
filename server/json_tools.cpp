@@ -712,9 +712,9 @@ Json accuracy(const ResolvedObject& obj, const Engine& engine) {
     if (body::ephemeris_id(obj.naif_id) >= 1000) {
         if (const auto cb = engine.catalog_body(obj.naif_id); cb.ok()) {
             const catalog::Record& rec = cb.value().record;
-            if (rec.has(catalog::RecordFlags::kNonGrav))
+            if (rec.has(catalog::RecordFlags::kThrust))
                 return {{"statement",
-                         "integrated from JPL SBDB elements with JPL's non-gravitational terms: "
+                         "integrated from JPL SBDB elements with JPL's thrust terms: "
                          "against JPL Horizons, heliocentric over 1900-2100, 25 of 27 such bodies "
                          "within 0.8\" (median 0.011\" or better, with the asteroid perturber "
                          "kernel) and the other two at up to 11\" and 100\". Close approaches to a "
@@ -726,7 +726,7 @@ Json accuracy(const ResolvedObject& obj, const Engine& engine) {
                 rec.a_au * (1.0 - rec.e) < kNearEarthQ)
                 return {{"statement",
                          "integrated from JPL SBDB elements; this catalog's record has no "
-                         "non-gravitational terms. Where JPL's solution has none either, within "
+                         "thrust terms. Where JPL's solution has none either, within "
                          "0.55\" of JPL Horizons, heliocentric over 1900-2100 (25 near-Earth "
                          "asteroids and comets); where JPL's has them and the catalog lacks them, "
                          "arcseconds to tens of degrees off within a century"},

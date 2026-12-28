@@ -764,9 +764,9 @@ not indexed (address those by their NAIF IDs).
   sample: 2.4× fewer seconds for the same ±100-year arcs, with the memo's
   closed-form error falling from 1.1e-9 to 8.9e-11 AU over 1000 days. Keplerian singulars (e = 1) are rejected at the
   container, so the engine never sees them.
-- **Non-gravitational terms** (since 1.1.0). A record that carries them (EPM1
-  1.3 `kNonGrav`) is integrated with the thrust its orbit was fitted with
-  (`include/prometheia/nongrav.hpp`), the model JPL's solutions use:
+- **Thrust terms** (since 1.1.0). A record that carries them (EPM1
+  1.3 `kThrust`) is integrated with the thrust its orbit was fitted with
+  (`include/prometheia/thrust.hpp`), the model JPL's solutions use:
   - a = g(r)·(A1 r̂ + A2 t̂ + A3 n̂), radial, transverse (in the orbit plane,
     forward) and normal, relative to the Sun;
   - g(r) = ALN·(r/R0)^−NM·(1 + (r/R0)^NN)^−NK. For comets it is water ice's
@@ -776,10 +776,10 @@ not indexed (address those by their NAIF IDs).
     osculating orbit (a comet brightest after perihelion).
 
   About 1,000 bodies have them, nearly all near-Earth asteroids and comets
-  (INGESTION.md, "Non-gravitational terms"). Every other body's answer is
+  (INGESTION.md, "The thrust terms"). Every other body's answer is
   unchanged to the bit. The perturbed tracks behind `sigma_arcsec` are
   integrated with the terms too, but the terms' own uncertainty is not in it.
-  What it is worth, and what is left, is in VALIDATION.md, "Non-gravitational
+  What it is worth, and what is left, is in VALIDATION.md, "Thrust
   terms". Until 1.1.0 the terms were missing: Hermes was 100° off in 1850, and
   Comet Wirtanen 38° in 1900.
 - **Uncertainty (`sigma_arcsec`):** records carrying the orbit

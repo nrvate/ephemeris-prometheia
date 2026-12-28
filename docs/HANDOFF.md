@@ -31,18 +31,21 @@ catalog. The real-data tests
 still default to `sbdb-20261027.epm`.
 
 **1.1.0, 2026-12-27.** Near-Earth asteroids and comets are
-integrated with JPL's non-gravitational terms (ENGINE.md, "Small bodies: the
-catalog overlay"; VALIDATION.md, "Non-gravitational terms"). `.epm` is 1.3, and
+integrated with JPL's thrust terms (ENGINE.md, "Small bodies: the
+catalog overlay"; VALIDATION.md, "Thrust terms"). `.epm` is 1.3, and
 an older library refuses a catalog that has the terms. The dataset id is
-`…#83f58463` for DE440 alone. The catalog is `sbdb-20261217-nongrav.epm`: the
-12-17 base with `nongrav-20261227.epm` (1,018 bodies) folded in, 148,826,975
-bytes, sha256 `2a6ba246…323e`; every other record is the base's. It is
-published as `catalog-20261217-nongrav`, and the MCP config (user scope) serves
-it. Consumers move the library first, then the catalog.
+`…#83f58463` for DE440 alone. Consumers move the library first, then the
+catalog.
 
 **1.1.1, 2026-12-28.** The version macros and the metadata of a cut of a cut
 (CHANGELOG.md). No answer changes; the dataset id is `…#0ea9eeef` for DE440
 alone.
+
+**1.1.2, 2026-12-28.** One catalog, plainly named (the maintainer: no variant
+names, ever): `sbdb-20261228.epm`, 148,826,900 bytes, sha256 `33ada05d…a346`,
+published as `catalog-20261228`; the MCP config (user scope) serves it. An
+ordinary pull now brings the thrust terms (INGESTION.md, "The thrust terms").
+The dataset id is `…#3384c7a0` for DE440 alone.
 
 **astromcp's port plan, Part A, is complete, and astromcp is building on
 it.** Requests now come from its live searches, not the plan. The peer
@@ -80,7 +83,7 @@ functions.
   perihelion. The published tables never asked between samples.
 
 **Partly answered, 2026-12-27:** most of the 1–15 km left against Horizons at
-Apophis's flyby was the missing non-gravitational terms; 0.45 km median and
+Apophis's flyby was the missing thrust terms; 0.45 km median and
 5.4 km worst remain. Untested for the rest: the force model's Earth and Moon,
 themselves cubics 2.85 days apart, and the Earth's oblateness.
 
@@ -451,18 +454,22 @@ The full list, with its numbers, is CHANGELOG.md "0.7.0".
 
 ## Released
 
+- **v1.1.2**, published 2026-12-28
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.2): one
+  catalog, plainly named, and an ordinary pull that brings the thrust terms. No
+  position, ABI, format or wire change; the dataset id moves (`…#3384c7a0`).
+- **catalog-20261228**, published 2026-12-28
+  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261228).
+  `sbdb-20261228.epm` (EPM1 1.3, 1,603,301 records, sha256
+  `33ada05d…a346`), for 1.1.0 and later.
 - **v1.1.1**, published 2026-12-28
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.1): two
   small fixes. No answer, ABI, format or wire change; the dataset id moves
-  (`…#0ea9eeef`). It uses `catalog-20261217-nongrav`, as 1.1.0 does.
+  (`…#0ea9eeef`).
 - **v1.1.0**, published 2026-12-27
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/v1.1.0):
-  non-gravitational terms, EPM1 1.3. No ABI or wire change; the dataset id
+  thrust terms, EPM1 1.3. No ABI or wire change; the dataset id
   moves (`…#83f58463`).
-- **catalog-20261217-nongrav**, published 2026-12-27
-  (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261217-nongrav).
-  `sbdb-20261217-nongrav.epm` (EPM1 1.3, 1,603,301 records, sha256
-  `2a6ba246…323e`), for 1.1.0 and later.
 - **catalog-20261217**, published 2026-12-17
   (https://github.com/nrvate/ephemeris-prometheia/releases/tag/catalog-20261217).
   `sbdb-20261217.epm` (EPM1 1.2, 1,603,301 records, sha256 `c0488371…3ed`):

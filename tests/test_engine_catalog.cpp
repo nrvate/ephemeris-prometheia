@@ -156,12 +156,12 @@ TEST_CASE("barycentric_force_memo_matches_integration") {
 
 // The two laws, at the distances where they are known: SBDB's comet default
 // is normalized to 1 at 1 AU, an asteroid's is the inverse square.
-TEST_CASE("nongrav_law_is_normalized_at_one_au") {
-    const NonGrav ice{};
+TEST_CASE("thrust_law_is_normalized_at_one_au") {
+    const Thrust ice{};
     CHECK(std::fabs(ice.g(1.0) - 1.0) < 1e-6);
     CHECK(ice.g(0.5) > 4.0);  // steeper than nothing, near r^-2.15 inside
     CHECK(ice.g(5.0) < 1e-3); // and shut off past the ice line
-    NonGrav square;
+    Thrust square;
     square.aln = 1.0;
     square.nk = 0.0;
     square.nm = 2.0;
@@ -170,8 +170,8 @@ TEST_CASE("nongrav_law_is_normalized_at_one_au") {
 }
 
 namespace {
-NonGrav inverse_square(double a1, double a2, double a3) {
-    NonGrav n;
+Thrust inverse_square(double a1, double a2, double a3) {
+    Thrust n;
     n.a1 = a1;
     n.a2 = a2;
     n.a3 = a3;
@@ -189,11 +189,11 @@ struct NamedSun : StaticSun { // at the origin, and known to be the Sun
 
 // A radial inverse-square push is a lighter Sun, exactly: the orbit under A1
 // is the Kepler orbit of mu - A1.
-TEST_CASE("nongrav_radial_term_is_a_lighter_sun") {
+TEST_CASE("thrust_radial_term_is_a_lighter_sun") {
     NamedSun sun;
     BarycentricForce force{&sun, false};
     const double a1 = 1e-3 * gm::kSun;
-    force.nongrav = inverse_square(a1, 0.0, 0.0);
+    force.thrust = inverse_square(a1, 0.0, 0.0);
     auto s0 = elements_to_state(gm::kSun, kEls);
     REQUIRE(s0.ok());
     double y[6];
@@ -209,11 +209,11 @@ TEST_CASE("nongrav_radial_term_is_a_lighter_sun") {
 
 // The Yarkovsky drift: a transverse inverse-square push changes the semimajor
 // axis by 2 A2 / (n a^2 (1 - e^2)) a day, averaged over whole orbits.
-TEST_CASE("nongrav_transverse_term_drifts_the_semimajor_axis") {
+TEST_CASE("thrust_transverse_term_drifts_the_semimajor_axis") {
     NamedSun sun;
     BarycentricForce force{&sun, false};
     const double a = 1.2, e = 0.5, a2 = -1e-10;
-    force.nongrav = inverse_square(0.0, a2, 0.0);
+    force.thrust = inverse_square(0.0, a2, 0.0);
     auto s0 = elements_to_state(gm::kSun, Elements{a, e, 0.3, 1.0, 2.0, 0.0});
     REQUIRE(s0.ok());
     const double n = mean_motion(gm::kSun, a);
@@ -231,14 +231,14 @@ TEST_CASE("nongrav_transverse_term_drifts_the_semimajor_axis") {
 
 // Directions and the offset, on one instant: A3 is along r x v, and DT takes
 // the law where the body was DT days before.
-TEST_CASE("nongrav_normal_term_and_perihelion_offset") {
+TEST_CASE("thrust_normal_term_and_perihelion_offset") {
     const Elements el{3.0, 0.6, 0.0, 0.0, 0.0, 0.0}; // at perihelion, in the xy plane
     const double days = 60.0;
     auto now = kepler_propagate(gm::kSun, elements_to_state(gm::kSun, el).value(), 0.0, days);
     REQUIRE(now.ok());
     double y[6];
     to_array(now.value(), y);
-    NonGrav normal;
+    Thrust normal;
     normal.a3 = 1.0;
     double acc[3] = {0.0, 0.0, 0.0};
     normal.add(y, y + 3, gm::kSun, acc);
@@ -395,13 +395,13 @@ State oracle_seed(spk::SpkFile& file, const Elements& els, double epoch = kEpoch
 
 // A record's terms reach the engine's integration: its answer is the
 // independent one with the same thrust, and is not the one without.
-TEST_CASE("engine_integrates_a_records_nongravitational_terms") {
+TEST_CASE("engine_integrates_a_records_thrust_terms") {
     TempFile tf_kernel("ng-kernel");
     TempFile tf_cat("ng-cat");
     Engine e = open_synthetic(tf_kernel);
     catalog::Record r = make_record(kEls.a);
-    r.flags |= catalog::RecordFlags::kNonGrav;
-    r.nongrav = inverse_square(3e-9, -2e-9, 1e-9);
+    r.flags |= catalog::RecordFlags::kThrust;
+    r.thrust = inverse_square(3e-9, -2e-9, 1e-9);
     REQUIRE(e.add_catalog(write_record(tf_cat, r)).ok());
     auto spk = spk::SpkFile::open(tf_kernel.path.string());
     REQUIRE(spk.ok());
@@ -417,7 +417,7 @@ TEST_CASE("engine_integrates_a_records_nongravitational_terms") {
         to_array(oracle_seed(pert.file_, kEls), y);
         BarycentricForce force{&pert};
         if (thrust)
-            force.nongrav = r.nongrav;
+            force.thrust = r.thrust;
         IntegrateStats stats;
         REQUIRE(integrate_dp54(y, kEpoch, t, force, IntegrateOptions{}, &stats).ok());
         REQUIRE(pert.file_.state(399, 0, t, earth).ok());

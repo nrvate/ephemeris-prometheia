@@ -217,8 +217,8 @@ full catalog rather than shipping 1.5 million:
 - **Each record is copied as the source has it.** The metadata is the
   source's, plus `subset_of` and `subset_of_records`. A fold's
   `fetched_finished_utc` is its newest input's, so it says how current the
-  data is; a partial overlay (`overlay` in its metadata: covariance,
-  non-gravitational terms) does not count. `sbdb_count` stays the base's. No time or tool version is
+  data is; a partial overlay (`overlay` in its metadata: covariance)
+  does not count. `sbdb_count` stays the base's. No time or tool version is
   recorded, so the same catalog and list always give the same bytes, and a
   shipped cut can be pinned.
 - **Measured (2026-10-25)** on `sbdb-full-20260916.epm`, with (1)–(29),
@@ -258,40 +258,39 @@ DE441's span (docs/VALIDATION.md, "Small bodies").
   with a comment naming the trim tool's version, which it no longer
   writes so that the cut can be pinned. `--verify` accepts both.
 
-## Non-gravitational terms
+## The thrust terms
 
 JPL's solutions for about a thousand bodies include a small thrust: the
 Yarkovsky drift of near-Earth asteroids and the outgassing of comets. The
 elements are fitted together with it, so integrating them without it drifts
-([VALIDATION.md](VALIDATION.md), "Non-gravitational terms"). The bulk query has
-the terms but not the law they go with (a comet's or an inverse square), so
-each body is one request to the single-object API:
+([VALIDATION.md](VALIDATION.md), "Thrust terms"). It is part of the orbit, and
+an ordinary pull brings it: there is no mode to ask for and no second catalog.
 
 ```sh
-sbdb_fetch.py --nongrav --out-dir nongrav-raw-20261227
-prometheia-convert nongrav-raw-20261227 -o nongrav-20261227.epm
-# Last, so that nothing newer without the terms replaces it:
-prometheia-catalog-subset sbdb-20261217.epm nongrav-20261227.epm \
-    --all -o sbdb-20261217-nongrav.epm
+sbdb_fetch.py --out-dir sbdb-raw-full-20261228
+prometheia-convert sbdb-raw-full-20261228 -o sbdb-20261228.epm
 ```
 
-- **What it fetches.** Two bulk queries list the bodies with an `A1`, `A2` or
-  `A3`; then one request each, `--delay` (2 s) apart, resumable. The answers
-  are kept under `json/`, and the shard `nongrav.tsv` is rebuilt from them at
-  every run, dated by them, so the same answers give the same overlay. Measured
-  2026-12-27: 1,020 requests in 37 minutes, no retries; 651 asteroids and 367
-  comets.
-- **One solution per row.** The shard has the standard columns plus `A1 A2 A3
-  DT ALN NK NM NN R0`, all from one answer: terms from one solution never meet
-  elements from another.
+- **Why it takes a step of its own.** The bulk query has the terms but not the
+  law they go with (a comet's or an inverse square). So after its pages, a pull
+  (full, `--refresh-since` or `--sb-class`) asks which bodies have an `A1`,
+  `A2` or `A3`, and makes one request to the single-object API for each of its
+  own, `--delay` (2 s) apart. For a full pull that was 1,020 requests in 37
+  minutes with no retries (2026-12-27): 651 asteroids and 367 comets.
+- **Resumable.** The answers are kept under `json/`, and `thrust.tsv` is
+  rebuilt from them. An answer older than the sweep is asked for again.
+- **One solution per row.** `thrust.tsv` has the standard columns plus `A1 A2
+  A3 DT ALN NK NM NN R0`, all from one answer: terms from one solution never
+  meet elements from another. The converter takes that row over the sweep's.
+- **Every single-object row has them**, so `--covariance` and `--delta-prev`
+  overlays keep a body's thrust too.
 - **Defaults.** SBDB leaves out a constant that has its default, the comets'
   law (ALN 0.1112620426, NK 4.6142, NM 2.15, NN 5.093, R0 2.808 AU). The shard
   has them all.
 - **Nothing is dropped in silence.** A solution with a parameter the force
-  model does not have is named and not written, and the run exits 1. `S0`, a
-  comet's offset between its centres of light and mass, is no force and is
-  ignored.
-- `prometheia-info` counts the records that have terms (`nongrav=`).
+  model does not have is named, and the run exits 1. `S0`, a comet's offset
+  between its centres of light and mass, is no force and is ignored.
+- `prometheia-info` counts the records that have terms (`thrust=`).
 
 ## Orbit covariance: on demand
 
@@ -308,11 +307,12 @@ python3 tools/fetch/sbdb_fetch.py --out-dir cov-raw --covariance-file mine.txt
 ./build/prometheia-convert cov-raw -o covariance-overlay.epm
 ```
 
-- The shard `covariance.tsv` carries the standard 22 columns (`kind` and the 21 fields) plus
+- The shard `covariance.tsv` carries the standard 22 columns (`kind` and the 21
+  fields), the thrust columns, and
   `cov_epoch`, the cometary elements at that epoch (`cov_e`, `cov_q`,
   `cov_tp`, `cov_om`, `cov_w`, `cov_i`; angles in degrees as delivered)
   and the packed upper triangle `cov_00 … cov_55` in {e, q, tp, node,
-  peri, i}. Non-gravitational parameters beyond the six are
+  peri, i}. The thrust parameters beyond the six are
   marginalized by dropping their rows and columns, so `sigma_arcsec` leaves
   out what the uncertainty of the terms themselves adds.
 - The converter stores angles in radians (squared terms scaled
@@ -382,7 +382,7 @@ have a `soln_date`, and most new discoveries arrive with the MPC's, so
    value means a new solution for that body, and only those bodies are
    re-fetched, one request each via the single-object endpoint
    (capped by `--max-delta`; beyond the cap the tool demands a full pull).
-   Output is an **overlay catalog** in the standard layout (`kind` and the 21 fields), so
+   Output is an **overlay catalog** in the standard layout plus the thrust columns, so
    the unmodified converter turns it into a stackable `.epm`.
 
    ```sh
@@ -512,10 +512,10 @@ have a `soln_date`, and most new discoveries arrive with the MPC's, so
    identically and 8 with moved orbits shifted 0.000–0.640″. It is the
    release `catalog-20261217`.
 
-**After a refresh or a new base: the non-gravitational terms.** The bulk rows
-of tiers 1, 2a and 3 do not carry them, and a newer record replaces a body's
-whole. So fetch that overlay again and fold it last ("Non-gravitational
-terms", above). The fold warns when a later catalog takes terms away.
+   **2026-12-28: `sbdb-20261228.epm`** is that pull with the thrust terms of
+   its 1,018 bodies, whose orbits are of 2026-12-27; every other record is
+   `sbdb-20261217.epm`'s. 1,603,301 records, 148,826,900 bytes, sha256
+   `33ada05d…a346`. It is the release `catalog-20261228`.
 
 **Nightly releases — the noted idea (not built).** The pipeline is
 headless and resumable, so a scheduled job on our own machine (the project
@@ -552,9 +552,9 @@ tagged GitHub release assets, not repo-tree files**:
   pinned in `test_catalog.cpp`); and `tests/data/covariance-7.epm` (~3 KB,
   a covariance overlay for Ceres, Pallas, Vesta, Iris, Hygiea, Cybele and
   145451 Rumina — the Horizons corpus bodies — from `sbdb_fetch.py
-  --covariance`); and `tests/data/nongrav-3.epm` (Amor, 67P and 81P with their
-  non-gravitational terms, cut from `nongrav-20261227.epm`). Its solutions and
-  the `nongrav-helio-*` rows of the Horizons corpus are of the same day, so
+  --covariance`); and `tests/data/thrust-3.epm` (Amor, 67P and 81P with their
+  thrust terms, cut from `sbdb-20261228.epm`). Its solutions and
+  the `thrust-helio-*` rows of the Horizons corpus are of the same day, so
   refresh them together. Rebuild them only when refreshing a fixture
   intentionally.
 - The container is already chunked-zstd with its own index — **never**
@@ -609,7 +609,7 @@ include it.
 |---|---|---|
 | M3 | JPL DE binary files (planetary + Moon truth) | own cleanroom reader of the documented public format; also validates everything else |
 | M5 (built) | Horizons observer tables + vectors → `tests/horizons_corpus.inc` | a verification fixture, refreshed deliberately — not part of release ingestion; see VALIDATION.md |
-| built (2026-12-27) | SBDB non-gravitational terms `A1`/`A2`/`A3`/`DT` and their law | EPM1 1.3 `kNonGrav`; "Non-gravitational terms", above |
+| built (2026-12-27) | SBDB thrust terms `A1`/`A2`/`A3`/`DT` and their law | EPM1 1.3 `kThrust`; "The thrust terms", above |
 | later | SBDB `albedo`, `rot_per`, GM, taxonomy | physical-param extension of the record |
 | built (2026-10-27) | SBDB `prov_des`, a numbered body's principal provisional designation, as a lookup alias | in EPM1 1.2 and resolved by lookup (maintainer, 2026-10-27; deferred on 2026-10-25). Derived from SBDB's `full_name`, fetched from 2026-10-27, so a catalog carries it from the next full pull; until then `1998 SL92` does not find 887120, though the number does. Superseded designations (`2022 WX37`, now `2026 EU43`) are not in that field |
 | later | delta catalogs (SBDB change feeds are not offered — diff via `full-prec` re-pull of changed designations) | overlay strategy makes this cheap |

@@ -25,14 +25,14 @@
 #include <prometheia/cbor.hpp>
 #include <prometheia/error.hpp>
 #include <prometheia/io.hpp>
-#include <prometheia/nongrav.hpp>
+#include <prometheia/thrust.hpp>
 
 namespace prometheia::catalog {
 
 inline constexpr uint32_t kMagic = 0x314D5045u; // "EPM1" little-endian
 inline constexpr uint16_t kFormatMajor = 1;
 // 1.1: kCovariance records; 1.2: kOrbitClass and kHasProvDes; 1.3: the
-// extended flags and kNonGrav.
+// extended flags and kThrust.
 inline constexpr uint16_t kFormatMinor = 3;
 inline constexpr uint32_t kHeaderSize = 64;
 inline constexpr uint32_t kFooterSize = 48;
@@ -61,7 +61,7 @@ struct RecordFlags {
     static constexpr uint32_t kOrbitClass = 1u << 5; // SBDB orbit class byte present (1.2)
     static constexpr uint32_t kHasProvDes = 1u << 6; // a provisional designation follows (1.2)
     static constexpr uint32_t kExtended = 1u << 7;   // extended flags follow (1.3)
-    static constexpr uint32_t kNonGrav = 1u << 8;    // non-gravitational terms present (1.3)
+    static constexpr uint32_t kThrust = 1u << 8;     // thrust terms present (1.3)
 };
 
 // SBDB's orbit classes (its `class` field), coded in one byte (1.2). The
@@ -130,9 +130,9 @@ struct Record {
     double cov_elements[6] = {0, 0, 0, 0, 0, 0};
     double covariance[21] = {};
     OrbitClass orbit_class = OrbitClass::Unknown; // flag kOrbitClass (1.2)
-    // The solution's non-gravitational terms (flag kNonGrav, 1.3). The
+    // The solution's thrust terms (flag kThrust, 1.3). The
     // elements were fitted with them, so they are integrated with them too.
-    NonGrav nongrav{};
+    Thrust thrust{};
     uint64_t name_offset = 0; // offset into the container's string pool
 
     bool has(uint32_t bit) const { return (flags & bit) != 0; }

@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(ephemeris-prometheia VERSION 1.1.1 LANGUAGES C CXX)
+project(ephemeris-prometheia VERSION 1.1.2 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -256,8 +256,9 @@ target_compile_options(ephem PRIVATE -Wall -Wextra -pedantic -Werror)
 
 prometheia_test(catalog_subset tests/test_catalog_subset.cpp)
 target_compile_definitions(test_catalog_subset PRIVATE
-  SUBSET_BIN="$<TARGET_FILE:prometheia-catalog-subset>")
-add_dependencies(test_catalog_subset prometheia-catalog-subset)
+  SUBSET_BIN="$<TARGET_FILE:prometheia-catalog-subset>"
+  CONVERT_BIN="$<TARGET_FILE:prometheia-convert>")
+add_dependencies(test_catalog_subset prometheia-catalog-subset prometheia-convert)
 
 prometheia_test(ephem tests/test_ephem.cpp)
 target_compile_definitions(test_ephem PRIVATE EPHEM_BIN="$<TARGET_FILE:ephem>")

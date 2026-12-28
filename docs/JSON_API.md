@@ -204,7 +204,7 @@ digits cut):
 
 ```json
 {
-  "engine": "Prometheia 1.1.1, JPL DE440 binary",
+  "engine": "Prometheia 1.1.2, JPL DE440 binary",
   "dataset": "Prometheia 1.0.1, JPL DE440 binary/linux_p1550p2650.440/-#20f7703e",
   "results": [
     {
@@ -267,9 +267,9 @@ digits cut):
     dependence the answer does not have.
   - The accuracy statement is a measured number with the document that
     measured it, never a promise. A catalog body's depends on its record:
-    one integrated with non-gravitational terms, a near-Earth asteroid or
+    one integrated with thrust terms, a near-Earth asteroid or
     comet whose record has none, or any other (VALIDATION.md,
-    "Non-gravitational terms").
+    "Thrust terms").
 - **Errors** come in two kinds.
   - A per-object error has a code (`unknown-name`, `ambiguous-name`,
     `outside-coverage`,

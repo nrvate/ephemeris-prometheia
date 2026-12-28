@@ -29,8 +29,8 @@ BASE = "https://github.com/nrvate/ephemeris-prometheia/releases/download/"
 # Newest first: (asset, release tag, bytes, pinned sha256).
 CATALOGS = [
     # EPM1 1.3: needs Prometheia 1.1.0 (docs/FORMAT.md, "Extension policy").
-    ("sbdb-20261217-nongrav.epm", "catalog-20261217-nongrav", 148826975,
-     "2a6ba246f3b7c307970c02224e528dfdb58ca6fc32f368217bf5b9ed282d323e"),
+    ("sbdb-20261228.epm", "catalog-20261228", 148826900,
+     "33ada05dbc5004b159b0c345c0c5f69d1008e96b8e37cda11092917340dca346"),
     ("sbdb-20261217.epm", "catalog-20261217", 148801576,
      "c048837120616cea36fcc72fd3fb2100a1cf2a5af197351aaa173e59940be3ed"),
     ("sbdb-20261102.epm", "catalog-20261102", 147321486,

@@ -196,11 +196,11 @@ ParseOutcome parse_row(const std::vector<std::string>& cols, const FieldMap& fm,
         r.flags |= catalog::RecordFlags::kCovariance;
     }
 
-    // Non-gravitational overlay columns (sbdb_fetch.py --nongrav): the terms
-    // and all the constants of their law. Any missing or unreadable cell is
+    // The thrust columns, in rows from the single-object API: the terms and
+    // all the constants of their law. Any missing or unreadable cell is
     // NaN, which the writer refuses by name.
     if (!col("ALN").empty()) {
-        prometheia::NonGrav& n = r.nongrav;
+        prometheia::Thrust& n = r.thrust;
         const auto cell = [&](const char* name) { return parse_double_or(col(name), NAN); };
         n.a1 = cell("A1");
         n.a2 = cell("A2");
@@ -211,7 +211,7 @@ ParseOutcome parse_row(const std::vector<std::string>& cols, const FieldMap& fm,
         n.nm = cell("NM");
         n.nn = cell("NN");
         n.r0 = cell("R0");
-        r.flags |= catalog::RecordFlags::kNonGrav;
+        r.flags |= catalog::RecordFlags::kThrust;
     }
 
     // SBDB's orbit class (1.2), from the fixed table; a class the table
@@ -300,6 +300,7 @@ int main(int argc, char** argv) {
     std::vector<catalog::Record> records;
     records.reserve(1'600'000);
     std::vector<std::string> pdes_all, name_all, prov_all;
+    std::vector<char> whole_all; // from the single-object API, thrust included
     pdes_all.reserve(1'600'000);
     name_all.reserve(1'600'000);
     uint64_t skipped = 0, lines = 0;
@@ -321,6 +322,7 @@ int main(int argc, char** argv) {
             std::fprintf(stderr, "bad header in %s\n", shard.c_str());
             return 1;
         }
+        const bool whole = fm->col("ALN").has_value();
         if (first_shard) {
             std::printf("fields (%zu):", fm->names.size());
             for (const auto& n : fm->names)
@@ -358,6 +360,7 @@ int main(int argc, char** argv) {
                 pdes_all.push_back(std::move(p.pdes));
                 name_all.push_back(std::move(p.name));
                 prov_all.push_back(std::move(p.prov_des));
+                whole_all.push_back(whole);
             }
         }
     }
@@ -367,10 +370,17 @@ int main(int argc, char** argv) {
     std::vector<uint64_t> order(records.size());
     for (uint64_t i = 0; i < records.size(); ++i)
         order[i] = i;
-    std::sort(order.begin(), order.end(),
-              [&](uint64_t a, uint64_t b) { return records[a].spkid < records[b].spkid; });
+    // A body in both a sweep's shard and the single-object API's is the
+    // latter's: the sweep cannot carry its thrust. Otherwise the first row.
+    std::sort(order.begin(), order.end(), [&](uint64_t a, uint64_t b) {
+        if (records[a].spkid != records[b].spkid)
+            return records[a].spkid < records[b].spkid;
+        if (whole_all[a] != whole_all[b])
+            return whole_all[a] > whole_all[b];
+        return a < b;
+    });
 
-    uint64_t dupes = 0;
+    uint64_t dupes = 0, completed = 0;
     auto w = catalog::Writer::create(out_path, opts);
     if (!w.ok()) {
         std::fprintf(stderr, "writer: %s\n", w.error().message.c_str());
@@ -380,7 +390,7 @@ int main(int argc, char** argv) {
     for (uint64_t k = 0; k < order.size(); ++k) {
         const uint64_t i = order[k];
         if (k > 0 && records[i].spkid == records[order[k - 1]].spkid) {
-            ++dupes;
+            ++(whole_all[i] == whole_all[order[k - 1]] ? dupes : completed);
             continue; // keep first occurrence
         }
         auto e = writer.add(records[i], pdes_all[i], name_all[i], prov_all[i]);
@@ -409,7 +419,7 @@ int main(int argc, char** argv) {
            CborValue::make_text(prov.count("started_utc") ? prov.at("started_utc") : ""));
     put_kv("fetched_finished_utc",
            CborValue::make_text(prov.count("finished_utc") ? prov.at("finished_utc") : ""));
-    // What a partial overlay adds to its bodies ("nongrav", "covariance"). It
+    // What a partial overlay adds to its bodies ("covariance"). It
     // is not a sweep, so a fold does not take its date (prometheia-catalog-subset).
     if (prov.count("overlay"))
         put_kv("overlay", CborValue::make_text(prov.at("overlay")));
@@ -424,9 +434,10 @@ int main(int argc, char** argv) {
     }
 
     const auto bytes = std::filesystem::file_size(out_path);
-    std::printf("wrote %s: %llu bodies, %llu dupes dropped, %llu bytes (%.1f B/body)\n",
+    std::printf("wrote %s: %llu bodies, %llu completed from the single-object API, "
+                "%llu dupes dropped, %llu bytes (%.1f B/body)\n",
                 out_path.c_str(), (unsigned long long)writer.record_count(),
-                (unsigned long long)dupes, (unsigned long long)bytes,
+                (unsigned long long)completed, (unsigned long long)dupes, (unsigned long long)bytes,
                 writer.record_count() ? double(bytes) / double(writer.record_count()) : 0.0);
     return 0;
 }

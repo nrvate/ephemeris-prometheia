@@ -9,7 +9,15 @@ so the container format has exactly one implementation.
 
 Modes:
   full pull (default)  — paged full-precision sweep of all bodies. This is
-                         the base-catalog producer.
+                         the base-catalog producer. A pull then asks for
+                         each of its bodies whose orbit was fitted with a
+                         small thrust (about 1,000 in all: near-Earth
+                         asteroids, comets), one sbdb.api request each: only
+                         the single-object answer has the whole force. They
+                         go into the same directory (json/, thrust.tsv), and
+                         prometheia-convert takes them over the sweep's
+                         rows. --refresh-since and --sb-class pulls do the
+                         same. See docs/INGESTION.md, "The thrust terms".
   --slim               — identity sweep only: kind,spkid,orbit_id per body.
                          Cheap (~2 MB/page); the input to freshness
                          tracking. Shards: slim-<kind>-<from>.tsv,
@@ -18,7 +26,7 @@ Modes:
                          dir, and re-fetch only the bodies whose orbit
                          solution changed (orbit_id moved), one object per
                          request via sbdb.api. Output is overlay shards in
-                         --delta-out with the standard 21-column layout, so
+                         --delta-out with the standard columns, so
                          prometheia-convert turns them into a stackable
                          overlay .epm with zero converter changes.
                          See docs/INGESTION.md, "Freshness".
@@ -39,22 +47,11 @@ Modes:
                          docs/INGESTION.md, "Freshness".
   --covariance DES...  — on-demand full orbit covariance: one sbdb.api
                          request per designation (cov=mat), written as a
-                         covariance overlay shard (the 20 standard columns
-                         plus the covariance columns) that
+                         covariance overlay shard (the standard and thrust
+                         columns plus the covariance ones) that
                          prometheia-convert turns into a stackable overlay
                          .epm whose records answer sigma_arcsec. Also
                          --covariance-file FILE (one designation per line).
-  --nongrav            — the non-gravitational terms of every body whose
-                         orbit solution has them (near-Earth asteroids'
-                         Yarkovsky drift, comets' outgassing). Two queries
-                         list the bodies, then one sbdb.api request each
-                         (about 1,000), because only the single-object
-                         answer says which law the terms go with. Written as
-                         an overlay shard (the standard columns plus
-                         A1 A2 A3 DT ALN NK NM NN R0) whose elements and
-                         terms are one solution. See docs/INGESTION.md,
-                         "Non-gravitational terms".
-
 Server etiquette (deliberate policy — do not "optimize" away):
   - Requests are strictly SEQUENTIAL. One request in flight, ever. No
     threads, no connection pools, no pipelining.
@@ -98,10 +95,6 @@ DEFAULT_FIELDS = [
 
 SLIM_FIELDS = ["spkid", "orbit_id"]
 
-# Delta rows reuse the sbdb-raw v1 21-column layout exactly, so the C++
-# converter consumes overlay shards with zero changes.
-DELTA_ROW_FIELDS = DEFAULT_FIELDS
-
 # Covariance overlay columns: the covariance epoch, the cometary elements
 # at that epoch (angles in degrees, as delivered), and the packed upper
 # triangle of the 6x6 covariance in {e, q, tp, node, peri, i} (row-major).
@@ -109,17 +102,22 @@ COV_LABELS = ["e", "q", "tp", "node", "peri", "i"]
 COV_FIELDS = (["cov_epoch", "cov_e", "cov_q", "cov_tp", "cov_om", "cov_w", "cov_i"] +
               [f"cov_{i}{j}" for i in range(6) for j in range(i, 6)])
 
-# Non-gravitational overlay columns. The terms, then the constants of the law
+# The thrust columns, in every row that comes from sbdb.api. The terms, then the constants of the law
 # they are scaled by, g(r) = ALN (r/R0)^-NM (1 + (r/R0)^NN)^-NK. SBDB lists a
 # constant only when it is not the standard one of comets (its own "default",
 # in each parameter's description), so an absent constant is the default and
 # an absent term is zero.
-NONGRAV_DEFAULTS = {"A1": "0", "A2": "0", "A3": "0", "DT": "0", "ALN": "0.1112620426",
+THRUST_DEFAULTS = {"A1": "0", "A2": "0", "A3": "0", "DT": "0", "ALN": "0.1112620426",
                     "NK": "4.6142", "NM": "2.15", "NN": "5.093", "R0": "2.808"}
-NONGRAV_FIELDS = list(NONGRAV_DEFAULTS)
+THRUST_FIELDS = list(THRUST_DEFAULTS)
 # Published beside them, and no force: a comet's offset between its centres of
 # light and mass.
-NONGRAV_IGNORED = {"S0"}
+THRUST_IGNORED = {"S0"}
+
+# A row from the single-object API: the sweep's columns, then the thrust its
+# orbit was fitted with. Never one without the other: a newer record replaces
+# a body's whole, so a row that left the thrust out would take it away.
+SINGLE_ROW_FIELDS = DEFAULT_FIELDS + THRUST_FIELDS
 
 USER_AGENT = "curl/8.5.0"  # generic: nothing that identifies us (CLAUDE.md)
 
@@ -195,7 +193,7 @@ def fetch_single(spkid, covariance: bool = False) -> dict:
 def covariance_cells(doc: dict) -> list[str]:
     """The COV_FIELDS cells of one sbdb.api response, or empty cells when the
     orbit publishes no covariance. Extra labels beyond the six elements
-    (non-gravitational parameters) are marginalized by dropping their rows
+    (thrust parameters) are marginalized by dropping their rows
     and columns; the six must come first, in COV_LABELS order.
 
     Raises UnusableCovariance when a covariance is published but cannot be
@@ -226,19 +224,19 @@ class UnknownModelParameter(ValueError):
     """The orbit was solved with a parameter the force model does not have."""
 
 
-def nongrav_cells(doc: dict) -> list[str]:
-    """The NONGRAV_FIELDS cells of one sbdb.api response, or empty cells when
+def thrust_cells(doc: dict) -> list[str]:
+    """The THRUST_FIELDS cells of one sbdb.api response, or empty cells when
     its solution has no A1, A2 or A3. A parameter this table does not know
     raises: an orbit integrated without one of its forces is a wrong orbit."""
     pars = {m.get("name"): m.get("value") for m in
             (doc.get("orbit") or {}).get("model_pars") or []}
-    unknown = sorted(set(pars) - set(NONGRAV_DEFAULTS) - NONGRAV_IGNORED)
+    unknown = sorted(set(pars) - set(THRUST_DEFAULTS) - THRUST_IGNORED)
     if unknown:
         raise UnknownModelParameter(f"unknown model parameter(s) {', '.join(unknown)}")
     if not any(pars.get(k) is not None for k in ("A1", "A2", "A3")):
-        return [""] * len(NONGRAV_FIELDS)
+        return [""] * len(THRUST_FIELDS)
     return [str(default if pars.get(k) is None else pars[k]).strip()
-            for k, default in NONGRAV_DEFAULTS.items()]
+            for k, default in THRUST_DEFAULTS.items()]
 
 
 def name_in_full(des: str, full: str) -> str:
@@ -328,6 +326,24 @@ def sbdb_single_to_row(doc: dict) -> list[str]:
     return row
 
 
+def single_row(doc: dict) -> list[str]:
+    """One sbdb.api response as kind and the SINGLE_ROW_FIELDS cells."""
+    return sbdb_single_to_row(doc) + thrust_cells(doc)
+
+
+def start_shard(shard: Path, fields: list[str]) -> None:
+    """Writes a new shard's header. One already there is appended to, so its
+    columns must be these."""
+    header = "# fields: kind\t" + "\t".join(fields) + "\n"
+    if not shard.exists():
+        shard.write_text(header, encoding="utf-8")
+        return
+    with shard.open(encoding="utf-8") as fh:
+        if fh.readline() != header:
+            raise SystemExit(f"{shard} has other columns (an earlier version's?): "
+                             "start a new directory")
+
+
 def load_slim_map(slim_dir: Path) -> dict[int, str]:
     """spkid -> orbit_id from a slim dir's shards."""
     slim = {}
@@ -383,9 +399,16 @@ def sweep(args, fields: list[str], manifest_name: str, shard_prefix: str,
         return sum(p["count"] for p in manifest["pages"]
                    if p["kind"] == kind and p["status"] == "ok")
 
+    def finished(kind: str) -> bool:
+        pages = [p for p in manifest["pages"] if p["kind"] == kind]
+        return bool(pages) and done_from(kind) >= pages[-1]["total_reported"]
+
     started = utc_now()
     for kind in kinds:
         limit_from = done_from(kind)
+        if finished(kind):  # a resumed run; SBDB may have grown since
+            print(f"kind {kind}: already complete, {limit_from} rows")
+            continue
         pages_this_kind = 0
         while True:
             if args.max_pages and pages_this_kind >= args.max_pages:
@@ -429,8 +452,11 @@ def sweep(args, fields: list[str], manifest_name: str, shard_prefix: str,
             "schema": "sbdb-raw v1",
             "source": "JPL SBDB (Small-Body DataBase) Query API",
             "url": BASE_URL,
-            "started_utc": started,
-            "finished_utc": utc_now(),
+            # The sweep's own times, also on a resumed run: what the next
+            # --refresh-since counts from.
+            "started_utc": min([started] + [p["fetched_at_utc"] for p in manifest["pages"]]),
+            "finished_utc": max([p["fetched_at_utc"] for p in manifest["pages"]],
+                                default=started),
             "fields": ",".join(fields),
             "kinds": ",".join(kinds),
             "page_size": str(args.page_size),
@@ -485,15 +511,19 @@ def delta(args) -> int:
         delta_manifest = json.loads(delta_manifest_path.read_text())
 
     shard = delta_out / "delta-changed.tsv"
-    if not shard.exists():
-        with shard.open("w", encoding="utf-8", newline="") as fh:
-            fh.write("# fields: kind\t" + "\t".join(DELTA_ROW_FIELDS) + "\n")
+    start_shard(shard, SINGLE_ROW_FIELDS)
 
+    failed = 0
     for spkid in changed:
         if str(spkid) in delta_manifest["fetched"]:
             continue
         doc = fetch_single(spkid)
-        row = sbdb_single_to_row(doc)
+        try:
+            row = single_row(doc)
+        except UnknownModelParameter as e:
+            failed += 1
+            print(f"  NOT WRITTEN {spkid}: {e}", file=sys.stderr)
+            continue
         with shard.open("a", encoding="utf-8", newline="") as fh:
             fh.write("\t".join(row) + "\n")
         delta_manifest["fetched"][str(spkid)] = utc_now()
@@ -509,7 +539,7 @@ def delta(args) -> int:
         "url": SINGLE_URL,
         "started_utc": utc_now(),
         "finished_utc": utc_now(),
-        "fields": ",".join(DELTA_ROW_FIELDS),
+        "fields": ",".join(SINGLE_ROW_FIELDS),
         "kinds": "a,c",
         "page_size": "1",
         "pages": str(len(delta_manifest["fetched"])),
@@ -519,7 +549,7 @@ def delta(args) -> int:
         "tool": "prometheia-fetch 0.1.0",
     })
     print(f"delta complete: {len(delta_manifest['fetched'])} bodies -> {shard}")
-    return 0
+    return 1 if failed else 0
 
 
 def refresh_constraint(since: str, numbered_after: int) -> str:
@@ -597,9 +627,7 @@ def covariance(args) -> int:
     if manifest_path.exists():
         manifest = json.loads(manifest_path.read_text())
     shard = out_dir / "covariance.tsv"
-    if not shard.exists():
-        with shard.open("w", encoding="utf-8", newline="") as fh:
-            fh.write("# fields: kind\t" + "\t".join(DEFAULT_FIELDS + COV_FIELDS) + "\n")
+    start_shard(shard, SINGLE_ROW_FIELDS + COV_FIELDS)
 
     started = utc_now()
     fetched = 0
@@ -624,7 +652,12 @@ def covariance(args) -> int:
         except UnusableCovariance as e:
             unusable = str(e)
             cov_cells = [""] * len(COV_FIELDS)
-        row = sbdb_single_to_row(doc) + cov_cells
+        try:
+            row = single_row(doc) + cov_cells
+        except UnknownModelParameter as e:
+            refused.append(des)
+            print(f"  {des}: not written: {e}", file=sys.stderr)
+            continue
         with shard.open("a", encoding="utf-8", newline="") as fh:
             fh.write("\t".join(row) + "\n")
         manifest["fetched"][des] = {
@@ -648,7 +681,7 @@ def covariance(args) -> int:
         "url": SINGLE_URL,
         "started_utc": started,
         "finished_utc": utc_now(),
-        "fields": ",".join(DEFAULT_FIELDS + COV_FIELDS),
+        "fields": ",".join(SINGLE_ROW_FIELDS + COV_FIELDS),
         "kinds": "a,c",
         "page_size": "1",
         "pages": str(len(manifest["fetched"])),
@@ -657,97 +690,72 @@ def covariance(args) -> int:
     })
     print(f"covariance overlay: {len(manifest['fetched'])} bodies -> {shard}")
     if refused:
-        print(f"{len(refused)} designation(s) refused by SBDB and not written: "
+        print(f"{len(refused)} designation(s) not written: "
               f"{', '.join(refused)}", file=sys.stderr)
         return 1
     return 0
 
 
-def nongrav_bodies(delay: float) -> list[str]:
+def thrust_bodies(kinds: list[str], delay: float) -> set[str]:
     """The SPK-IDs of every body whose solution has A1, A2 or A3."""
-    ids = []
+    ids = set()
     cdata = json.dumps({"OR": ["A1|DF", "A2|DF", "A3|DF"]}, separators=(",", ":"))
-    for kind in ("a", "c"):
+    for kind in kinds:
+        time.sleep(delay)
         doc = fetch_page(kind, ["spkid"], 0, 50000, False, sb_cdata=cdata)
         rows = doc.get("data") or []
         if len(rows) != int(doc.get("count", 0)):
             raise RuntimeError(f"kind {kind}: {len(rows)} of {doc.get('count')} listed")
-        print(f"kind {kind}: {len(rows)} bodies with non-gravitational terms")
-        ids += [str(row[0]) for row in rows]
-        time.sleep(delay)
+        ids |= {str(row[0]) for row in rows}
     return ids
 
 
-def nongrav(args) -> int:
-    """The non-gravitational overlay: every body that has such terms, one
-    sbdb.api request each, resumable. The answers are kept verbatim under
-    json/, so the shard is rebuilt from them each run."""
+def thrust(args) -> int:
+    """The last step of a pull: its bodies whose orbit was fitted with a
+    thrust, one sbdb.api request each. The query API has the terms but not
+    the law they go with, and an orbit and its thrust must be one solution,
+    so the whole row comes from that answer. Resumable: the answers are kept
+    verbatim under json/, and thrust.tsv is rebuilt from them."""
     out_dir = Path(args.out_dir)
     raw = out_dir / "json"
-    raw.mkdir(parents=True, exist_ok=True)
-    listing = out_dir / "bodies.json"
-    if listing.exists():
-        ids = json.loads(listing.read_text())
-    else:
-        ids = nongrav_bodies(args.delay)
-        listing.write_text(json.dumps(ids))
-    failed = []
-    for spkid in ids:
-        path = raw / f"{spkid}.json"
-        if path.exists():
-            continue
-        try:
-            doc = fetch_single(spkid)
-        except SbdbRefusal as e:
-            failed.append(f"{spkid}: {e}")
-            continue
-        part = path.with_suffix(".part")
-        part.write_text(json.dumps(doc), encoding="utf-8")
-        part.rename(path)
-        time.sleep(args.delay)
+    raw.mkdir(exist_ok=True)
+    kinds = [k.strip() for k in args.kinds.split(",") if k.strip()]
+    swept = set().union(*(shard_spkids(out_dir, kind) for kind in kinds))
+    pages = json.loads((out_dir / "manifest.json").read_text())["pages"]
+    began = min((p["fetched_at_utc"] for p in pages), default=utc_now())
+    began = datetime.strptime(began, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
 
-    rows, without = [], []
+    # An answer older than the sweep belongs to an earlier one.
+    have = {p.stem for p in raw.glob("*.json") if p.stat().st_mtime >= began.timestamp()}
+    ids = sorted((thrust_bodies(kinds, args.delay) | have) & swept, key=int)
+    print(f"{len(ids)} bodies have thrust terms, {len(set(ids) - have)} to ask for")
+    failed, rows = [], []
     for spkid in ids:
         path = raw / f"{spkid}.json"
-        if not path.exists():
-            continue
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        if spkid not in have:
+            time.sleep(args.delay)
+            try:
+                doc = fetch_single(spkid)
+            except SbdbRefusal as e:
+                failed.append(f"{spkid}: {e}")
+                continue
+            part = path.with_suffix(".part")
+            part.write_text(json.dumps(doc), encoding="utf-8")
+            part.rename(path)
         try:
-            cells = nongrav_cells(doc)
+            rows.append(single_row(json.loads(path.read_text(encoding="utf-8"))))
         except UnknownModelParameter as e:
             failed.append(f"{spkid}: {e}")
-            continue
-        if not cells[0]:
-            without.append(spkid)  # re-solved without them since the listing
-        rows.append(sbdb_single_to_row(doc) + cells)
-    with (out_dir / "nongrav.tsv").open("w", encoding="utf-8", newline="") as fh:
-        fh.write("# fields: kind\t" + "\t".join(DEFAULT_FIELDS + NONGRAV_FIELDS) + "\n")
-        for row in rows:
-            fh.write("\t".join(row) + "\n")
-    # When the answers came, not when the shard was rebuilt from them: the
-    # same answers give the same overlay, byte for byte.
-    came = sorted((raw / f"{spkid}.json").stat().st_mtime for spkid in ids
-                  if (raw / f"{spkid}.json").exists())
-    stamp = [datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
-             for t in (came[:1] + came[-1:] if came else [])] or ["", ""]
-    write_provenance(out_dir, {
-        "schema": "prometheia-nongrav v1",
-        "overlay": "nongrav",
-        "source": "JPL SBDB single-object API (sbdb.api), non-gravitational terms",
-        "url": SINGLE_URL,
-        "started_utc": stamp[0],
-        "finished_utc": stamp[1],
-        "fields": ",".join(DEFAULT_FIELDS + NONGRAV_FIELDS),
-        "kinds": "a,c",
-        "page_size": "1",
-        "pages": str(len(rows)),
-        "count": str(len(rows)),
-        "tool": "prometheia-fetch 0.1.0",
-    })
-    print(f"non-gravitational overlay: {len(rows)} bodies, {len(without)} of them "
-          f"without terms now -> {out_dir / 'nongrav.tsv'}")
+    shard = out_dir / "thrust.tsv"
+    shard.unlink(missing_ok=True)
+    if rows:
+        start_shard(shard, SINGLE_ROW_FIELDS)
+        with shard.open("a", encoding="utf-8", newline="") as fh:
+            for row in rows:
+                fh.write("\t".join(row) + "\n")
+    print(f"thrust terms: {len(rows)} bodies -> {shard}")
     for line in failed:
-        print(f"  NOT WRITTEN {line}", file=sys.stderr)
+        print(f"  WITHOUT ITS THRUST {line}", file=sys.stderr)
     return 1 if failed else 0
 
 
@@ -792,13 +800,7 @@ def main() -> int:
                          "(one sbdb.api request each)")
     ap.add_argument("--covariance-file", default="",
                     help="file of designations, one per line (# comments)")
-    ap.add_argument("--nongrav", action="store_true",
-                    help="fetch the non-gravitational terms of every body that has "
-                         "them (about 1,000 sbdb.api requests, one each)")
     args = ap.parse_args()
-
-    if args.nongrav:
-        return nongrav(args)
 
     if args.covariance or args.covariance_file:
         return covariance(args)
@@ -816,11 +818,14 @@ def main() -> int:
     if args.refresh_since:
         args.sb_cdata = refresh_constraint(args.refresh_since, args.numbered_after)
 
-    sweep(args, [f.strip() for f in args.fields.split(",") if f.strip()],
-          "manifest.json", "part-", provenance=True)
+    fields = [f.strip() for f in args.fields.split(",") if f.strip()]
+    sweep(args, fields, "manifest.json", "part-", provenance=True)
+    status = 0
+    if fields == DEFAULT_FIELDS:  # other columns are not a catalog's
+        status = thrust(args)
     if args.refresh_since and args.base_dir:
-        return check_refresh_complete(args)
-    return 0
+        status = max(status, check_refresh_complete(args))
+    return status
 
 
 if __name__ == "__main__":

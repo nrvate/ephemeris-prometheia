@@ -26,14 +26,20 @@ Assertions (each fires on the defect it names):
                          the exit status 1;
   * exact-refused        a base + sweep that agree with SBDB's count, or one
                          with bodies gone from SBDB, failed the run;
-  * nongrav-law-wrong    a non-gravitational law's constants were not the ones
+  * thrust-law-wrong     a thrust law's constants were not the ones
                          given, or the comets' default where none are, or a
                          body without terms was written with some;
-  * nongrav-unknown-silent  a solution with a parameter the force model does
+  * thrust-unknown-silent  a solution with a parameter the force model does
                          not have was written as if it were complete;
   * comet-name-wrong     a name read out of a full name is not the query
                          API's: sbdb.api gives comets no shortname, and until
                          2026-12-27 their overlays had no names.
+
+  * pull-without-thrust  an ordinary pull did not bring the thrust of exactly
+                         its own bodies that have one;
+  * pull-asks-again      run again over a finished directory, it swept again,
+                         asked for an answer it had, or dated the sweep anew;
+                         or it kept an answer older than its sweep.
 
 Hermetic and instant. In tools/gate.sh.
 """
@@ -55,8 +61,9 @@ import sbdb_fetch  # noqa: E402
 
 ASSERTIONS = ("run-stopped", "unusable-written", "reason-missing", "refusal-silent",
               "good-cells-wrong", "refresh-misses-body", "refresh-takes-all",
-              "shortfall-silent", "exact-refused", "nongrav-law-wrong",
-              "nongrav-unknown-silent", "comet-name-wrong")
+              "shortfall-silent", "exact-refused", "thrust-law-wrong",
+              "thrust-unknown-silent", "comet-name-wrong", "pull-without-thrust",
+              "pull-asks-again")
 
 DATA = [[float(10 * i + j + 1) for j in range(6)] for i in range(6)]
 
@@ -149,12 +156,12 @@ NAMES = [("50P", "50P/Arend", "Arend"), ("16P", "16P/Brooks 2", "Brooks"),
          ("363305", "363305 (2002 NV16)", ""), ("2005 VL1", "(2005 VL1)", "")]
 
 
-def nongrav_answers():
-    """nongrav_cells over a comet (constants left out: the default law, and
+def thrust_answers():
+    """thrust_cells over a comet (constants left out: the default law, and
     S0, which is no force), an asteroid's inverse square, a body without
     terms, and one with a parameter nobody here knows."""
     def cells(**pars):
-        return sbdb_fetch.nongrav_cells(
+        return sbdb_fetch.thrust_cells(
             {"orbit": {"model_pars": [{"name": k, "value": v} for k, v in pars.items()]}})
     try:
         unknown = cells(A2="1E-14", AMRAT="0.01")
@@ -162,6 +169,54 @@ def nongrav_answers():
         unknown = "refused"
     return (cells(A1="1E-9", DT="-37.5", S0="577.8"),
             cells(A2="-3E-15", ALN="1.", NK="0.", NM="2.", R0="1."), cells(), unknown)
+
+
+def pulls():
+    """Three runs of main() over one directory: a fresh pull of bodies 1-3,
+    the same again, and again with body 2's answer older than the sweep. SBDB
+    lists 2, 3 and 9 with a thrust, and 9 is not in the pull. Returns each
+    run's status, sweeps, bodies asked for, shard rows and sweep dates."""
+    fields = sbdb_fetch.DEFAULT_FIELDS
+    asked = []
+
+    def page(kind, columns, *rest, sb_cdata="", **_):
+        if "A1|DF" in sb_cdata:
+            return {"count": 3, "data": [["2"], ["3"], ["9"]]}
+        asked.append("sweep")
+        return {"count": 3, "data": [[str(i)] + ["0"] * (len(fields) - 1) for i in (1, 2, 3)]}
+
+    def single(spkid, covariance=False):
+        asked.append(spkid)
+        return {"object": {"spkid": spkid, "fullname": spkid},
+                "orbit": {"model_pars": [{"name": "A2", "value": f"-{spkid}E-14"}]}}
+
+    sbdb_fetch.fetch_page, sbdb_fetch.fetch_single = page, single
+    runs = []
+    argv = sys.argv
+    with tempfile.TemporaryDirectory() as out:
+        sys.argv = ["sbdb_fetch.py", "--out-dir", out, "--kinds", "a", "--delay", "0"]
+        for run in range(3):
+            if run == 2:
+                os.utime(os.path.join(out, "json", "2.json"), (0, 0))
+            asked.clear()
+            with contextlib.redirect_stdout(io.StringIO()), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                status = sbdb_fetch.main()
+            with open(os.path.join(out, "thrust.tsv")) as f:
+                head, *rows = [ln.rstrip("\n").split("\t") for ln in f]
+            a2 = head.index("A2")
+            with open(os.path.join(out, "provenance.txt")) as f:
+                dates = [ln for ln in f if ln.startswith("finished_utc")]
+            runs.append((status, list(asked), [(r[1], r[a2]) for r in rows], dates))
+            if run == 0:  # a sweep of an hour ago, so a new date would show
+                path = os.path.join(out, "manifest.json")
+                with open(path) as f:
+                    manifest = json.load(f)
+                manifest["pages"][0]["fetched_at_utc"] = "2026-01-01T00:00:00Z"
+                with open(path, "w") as f:
+                    json.dump(manifest, f)
+    sys.argv = argv
+    return runs
 
 
 def main():
@@ -214,14 +269,14 @@ def main():
     short = completeness_status([1, 2, 3], [3, 4], 5)
     asserts.judge("shortfall-silent", short != 1, f"shortfall-silent: status {short}",
                   into=fails)
-    ice, square, none, unknown = nongrav_answers()
-    asserts.judge("nongrav-law-wrong",
+    ice, square, none, unknown = thrust_answers()
+    asserts.judge("thrust-law-wrong",
                   ice != ["1E-9", "0", "0", "-37.5", "0.1112620426", "4.6142", "2.15",
                           "5.093", "2.808"]
                   or square != ["0", "-3E-15", "0", "0", "1.", "0.", "2.", "5.093", "1."]
-                  or any(none), f"nongrav-law-wrong: {ice} {square} {none}", into=fails)
-    asserts.judge("nongrav-unknown-silent", unknown != "refused",
-                  f"nongrav-unknown-silent: {unknown}", into=fails)
+                  or any(none), f"thrust-law-wrong: {ice} {square} {none}", into=fails)
+    asserts.judge("thrust-unknown-silent", unknown != "refused",
+                  f"thrust-unknown-silent: {unknown}", into=fails)
     names = [(des, got) for des, full, want in NAMES
              if (got := sbdb_fetch.name_in_full(des, full)) != want]
     asserts.judge("comet-name-wrong", names, f"comet-name-wrong: {names}", into=fails)
@@ -229,6 +284,14 @@ def main():
     gone = completeness_status([1, 2, 3], [3, 4], 3)
     asserts.judge("exact-refused", (exact, gone) != (0, 0),
                   f"exact-refused: statuses {exact}, {gone}", into=fails)
+    fresh, again, stale = pulls()
+    want = [("2", "-2E-14"), ("3", "-3E-14")]
+    asserts.judge("pull-without-thrust", fresh[:3] != (0, ["sweep", "2", "3"], want),
+                  f"pull-without-thrust: {fresh}", into=fails)
+    dated = ["finished_utc=2026-01-01T00:00:00Z\n"]
+    asserts.judge("pull-asks-again", again != (0, [], want, dated)
+                  or stale != (0, ["2"], want, dated),
+                  f"pull-asks-again: {again} {stale}", into=fails)
     for msg in fails:
         print(msg)
     asserts.report()

@@ -143,7 +143,7 @@ Engine* engine_sb441() {
         const std::string data = std::string(PROMETHEIA_SOURCE_DIR) + "/tests/data/";
         if (!e->add_catalog(data + "sample-100.epm").ok() ||
             !e->add_catalog(data + "covariance-7.epm").ok() ||
-            !e->add_catalog(data + "nongrav-3.epm").ok() || !e->add_perturbers(kernel).ok())
+            !e->add_catalog(data + "thrust-3.epm").ok() || !e->add_perturbers(kernel).ok())
             e.reset();
     }
     return e.get();
@@ -490,18 +490,18 @@ TEST_CASE("horizons_small_bodies_sb441") {
     ten_years.print("SB441: small bodies astrometric, +-10 years", "\"");
 }
 
-// Bodies integrated with their non-gravitational terms: Amor (the inverse
+// Bodies integrated with their thrust terms: Amor (the inverse
 // square), 67P and 81P (the comets' law, all three terms and a perihelion
 // offset), against Horizons at 1937, 2000 and 2050, heliocentric. Without
 // them 81P is 3.8 degrees off at 1937 and Amor 0.59", twelve times the limit
-// (docs/VALIDATION.md, "Non-gravitational terms").
-TEST_CASE("horizons_nongravitational_terms") {
+// (docs/VALIDATION.md, "Thrust terms").
+TEST_CASE("horizons_thrust_terms") {
     Engine* e = engine_sb441();
     if (!e)
         return;
     Worst worst;
     int checked = 0;
-    for (const HorizonsVec& h : kHorizonsNonGrav) {
+    for (const HorizonsVec& h : kHorizonsThrust) {
         CalcOptions o = CalcOptions::geometric();
         o.center = Center::Heliocentric;
         o.frame = Frame::ICRF;
@@ -519,7 +519,7 @@ TEST_CASE("horizons_nongravitational_terms") {
     }
     CHECK(checked == 9);
     CHECK(worst.v < 0.05);
-    worst.print("SB441: non-gravitational terms, 1937-2050", "\"");
+    worst.print("SB441: thrust terms, 1937-2050", "\"");
 }
 
 // sigma_arcsec (the propagated full JPL covariance) against Horizons' own
