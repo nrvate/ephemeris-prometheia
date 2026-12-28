@@ -176,6 +176,26 @@ TEST_CASE("catalog_subset_stacks_overlays_newest_wins") {
     REQUIRE(fold_end != nullptr);
     CHECK(fold_end->text == "2099-01-01T00:00:00Z");
 
+    // Folded again, the output names its own inputs, and each key once.
+    const fs::path twice = temp_path("twice.epm");
+    const std::string cmd = std::string(SUBSET_BIN) + " " + out.string() + " --all -o " +
+                            twice.string() + " >/dev/null";
+    const int st = std::system(cmd.c_str());
+    REQUIRE((WIFEXITED(st) && WEXITSTATUS(st) == 0));
+    auto second = catalog::Reader::open(twice.string());
+    REQUIRE(second.ok());
+    const CborValue& meta2 = second.value().metadata();
+    int named = 0, counted = 0;
+    for (size_t i = 0; i + 1 < meta2.items.size(); i += 2) {
+        named += meta2.items[i].text == "subset_of";
+        counted += meta2.items[i].text == "subset_of_records";
+    }
+    CHECK(named == 1);
+    CHECK(counted == 1);
+    REQUIRE(meta2.find("subset_of") != nullptr);
+    CHECK(meta2.find("subset_of")->text == out.filename().string());
+    fs::remove(twice);
+
     // The base's old name no longer names anything.
     write(list, "Ceres\n");
     CHECK(run_subset(list, out, err, overlay.string() + " ") == 1);

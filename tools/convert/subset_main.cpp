@@ -267,6 +267,15 @@ int main(int argc, char** argv) {
                 meta.items[i + 1] = *finished;
         }
     }
+    // An input that is itself a cut or a fold says what it came from; this
+    // output came from that input, and a map holds a key once.
+    for (size_t i = 0; i + 1 < meta.items.size();) {
+        const std::string& key = meta.items[i].text;
+        if (key == "subset_of" || key == "subset_of_records")
+            meta.items.erase(meta.items.begin() + i, meta.items.begin() + i + 2);
+        else
+            i += 2;
+    }
     std::string from;
     for (const std::string& path : in_paths)
         from += (from.empty() ? "" : " + ") + std::filesystem::path(path).filename().string();

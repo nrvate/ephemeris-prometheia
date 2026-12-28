@@ -64,6 +64,10 @@ bool zeroed(const prometheia_result& r) {
 
 TEST_CASE("c_api_library_and_defaults") {
     CHECK(std::string(prometheia_version()) == version_string);
+    // The numbers and the string are separate macros: a release moves both.
+    CHECK(std::to_string(version_major) + "." + std::to_string(version_minor) + "." +
+              std::to_string(version_patch) ==
+          version_string);
     CHECK(prometheia_abi_version() == PROMETHEIA_ABI_VERSION);
 
     // The C defaults are the C++ defaults, field by field.

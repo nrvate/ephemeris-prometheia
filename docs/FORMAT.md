@@ -209,7 +209,8 @@ depth capped at 64). The converter writes: `format`, `generator`, `frame`,
 bodies.
 `prometheia-catalog-subset` keeps the first input's map and adds `subset_of`
 and `subset_of_records` (and sets `fetched_finished_utc` to the newest
-input's, those with `overlay` aside).
+input's, those with `overlay` aside). An input that is itself a cut or a fold
+has those two keys already; the output's replace them.
 Metadata is descriptive — correctness of positions never depends on it.
 
 ## Integrity

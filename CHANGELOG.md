@@ -13,6 +13,18 @@ interface described in [docs/C_API.md](docs/C_API.md) is a cross-repo contract
 is communicated to known consumers *before* it lands, never shipped
 unannounced. The 0.x entries below record how the interface got here.
 
+## Unreleased
+
+No answer changes.
+
+- **`PROMETHEIA_VERSION_MINOR` and `_PATCH`** (and `version_minor`,
+  `version_patch`) follow the version again. They stayed at 0 in 1.0.1 and
+  1.1.0, so 1.1.0 read as 1.0.0 there; the version string was right.
+  Found by Astrolog. A test now holds the numbers to the string.
+- **A cut of a cut names its source once.** `prometheia-catalog-subset` wrote
+  `subset_of` and `subset_of_records` a second time when its input already had
+  them (docs/FORMAT.md, "Metadata"). Positions never depended on it.
+
 ## 1.1.0 — 2026-12-27
 
 Near-Earth asteroids and comets are integrated with the thrust JPL fits for

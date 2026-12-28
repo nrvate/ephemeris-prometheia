@@ -276,8 +276,17 @@ heliocentric geometric offset from Horizons at 1900, 1950, 2000, 2050 and
 
 - **Two asteroids stay loose** with the terms: 592968 (100″ at 1900, 97″ at
   1950, 13″ at 2100) and 162120 (11″ at 2100). The other 25 are within 0.8″
-  throughout. The cause for the two is not established; a close approach
-  between the element epoch and the date would do it.
+  throughout. Both pass planets closely, which multiplies any small
+  difference (2026-12-28; geocentric apparent, DE441 and SB441-N16 cuts,
+  against Horizons' own 3σ at 16 dates 1900–2098):
+  - 162120 passes the Earth five times between 2040 and 2074, at 0.012–0.025 AU.
+    It is 0.06″ off in 2050 and 11″ in 2088, where JPL's 3σ is 993″.
+  - 592968 passes Mercury at 0.004 AU in 1972, 1988, 1996 and 2046, and Venus
+    at 0.006 AU in 1918. Its difference follows JPL's 3σ in size, but exceeds it at
+    some dates (74″ against 48″ in 1927), so the passes may not be all of it.
+- **Hathor, reported by Astrolog** (2026-12-28): 13″ off at JD 2487703.5. It
+  is within 0.2″ until it passes the Earth at 0.0056 AU in 2086, then 1.6″ in
+  2091 and 14″ in 2098, where JPL's 3σ is 246″ and 2509″.
 - **Bodies without terms were right:** 15 near-Earth asteroids and 10 comets
   whose solutions have none are within 0.55″ at every date, median 0.01″ or
   better.
